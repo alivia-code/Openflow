@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "check:providers": "node scripts/check-provider-access.mjs",
+    "narration:samples": "node scripts/narration-samples.mjs",
     "typecheck": "tsc --noEmit",
     "studio": "remotion studio",
     "render": "remotion render EditorialTest out/editorial-test.mp4",

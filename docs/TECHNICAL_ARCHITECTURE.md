@@ -422,9 +422,9 @@
 
 # | Schema validation | Zod |
 
-# | Narration | Azure Neural TTS |
+# | Narration | Gemini TTS (primary) |
 
-# | Voice quality comparison | ElevenLabs |
+# | Alternative narration | ElevenLabs |
 
 # | Animation | Remotion |
 
@@ -2208,7 +2208,7 @@
 
 # \- Generate Indian English female narration.
 
-# \- Compare Azure and ElevenLabs.
+# \- Compare Gemini TTS and ElevenLabs. The approved Gemini model, voice IDs, and delivery settings are recorded in [NARRATION.md](NARRATION.md).
 
 # \- Retrieve speech timing information.
 

@@ -1,0 +1,23 @@
+{
+  "name": "openflow",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "studio": "remotion studio",
+    "render": "remotion render EditorialTest out/editorial-test.mp4",
+    "ffmpeg": "remotion ffmpeg",
+    "ffprobe": "remotion ffprobe"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.2.8",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@remotion/cli": "4.0.547",
+    "@types/react": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}

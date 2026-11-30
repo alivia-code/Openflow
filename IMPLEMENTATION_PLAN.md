@@ -4,7 +4,7 @@ Read with the [PRD](docs/PRD.md), [system design](docs/SYSTEM_DESIGN.md), [datab
 
 **Current checkpoint:** M01 passed local validation. M02 awaits review of that checkpoint.
 
-Completed and tested features and milestones are committed and pushed to the [official OpenFlow repository](https://github.com/alivia-code/Openflow). Keep tracking updates with the relevant milestone and record any sync blocker in project status.
+Commit and push completed, tested features and milestones to `dev` in the [official OpenFlow repository](https://github.com/alivia-code/Openflow). Keep tracking updates with the relevant milestone and record any sync blocker in project status. Merges into stable `main` require owner approval.
 
 | Module | Features | Depends on | Acceptance |
 | --- | --- | --- | --- |

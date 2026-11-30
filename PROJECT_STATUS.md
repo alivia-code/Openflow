@@ -1,6 +1,6 @@
 # OpenFlow project status
 
-The official repository is [alivia-code/Openflow](https://github.com/alivia-code/Openflow). The integration branch is `main`. Completed, tested milestones are committed with their evidence and synced using normal Git pushes.
+The official repository is [alivia-code/Openflow](https://github.com/alivia-code/Openflow). Development and milestone pushes go to `dev`. Stable `main` receives merges only after owner approval. OpenFlow commits use the repository-local Alivia identity in `AGENTS.md`.
 
 ## Current baseline
 

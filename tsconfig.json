@@ -9,5 +9,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["remotion", "remotion.config.ts"]
+  "include": ["remotion", "remotion.config.ts", "remotion.stage-c.config.ts"]
 }

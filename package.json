@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "studio": "remotion studio",
     "render": "remotion render EditorialTest out/editorial-test.mp4",
+    "render:narrated": "node scripts/prepare-stage-c.mjs && remotion render EditorialNarrated runs/stage-c/editorial-narrated.mp4 --config=remotion.stage-c.config.ts --public-dir=runs/stage-c/assets --props=runs/stage-c/render-props.json",
     "ffmpeg": "remotion ffmpeg",
     "ffprobe": "remotion ffprobe"
   },

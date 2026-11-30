@@ -1,0 +1,96 @@
+import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {dirname, join, resolve} from 'node:path';
+
+const require = createRequire(import.meta.url);
+const remotion = join(dirname(require.resolve('@remotion/cli/package.json')), 'remotion-cli.js');
+
+// Feed the desktop recognizer its native 16 kHz timebase before reading word ranges.
+const recognize = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Speech
+$culture = [System.Globalization.CultureInfo]::GetCultureInfo('en-US')
+$recognizer = [System.Speech.Recognition.SpeechRecognitionEngine]::new($culture)
+try {
+  $grammar = [System.Speech.Recognition.GrammarBuilder]::new($env:OPENFLOW_ALIGNMENT_TEXT)
+  $recognizer.LoadGrammar([System.Speech.Recognition.Grammar]::new($grammar))
+  $recognizer.SetInputToWaveFile($env:OPENFLOW_ALIGNMENT_WAV)
+  $result = $recognizer.Recognize([TimeSpan]::FromSeconds(15))
+  if ($null -eq $result) { throw 'No transcript match was recognized.' }
+  $words = foreach ($word in $result.Words) {
+    $audio = $result.GetAudioForWordRange($word, $word)
+    @{
+      text = $word.LexicalForm
+      startSeconds = $audio.AudioPosition.TotalSeconds
+      endSeconds = ($audio.AudioPosition + $audio.Duration).TotalSeconds
+      confidence = $word.Confidence
+    }
+  }
+  @{confidence = $result.Confidence; words = @($words)} | ConvertTo-Json -Depth 4 -Compress
+} finally {
+  $recognizer.Dispose()
+}
+`;
+
+const tokens = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
+
+export function validateAlignment(alignment, transcript, durationSeconds) {
+  const expected = tokens(transcript);
+  const {words, confidence} = alignment;
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || !Number.isFinite(confidence) ||
+      confidence < 0.5 || !Array.isArray(words) || words.length !== expected.length || !words.length) {
+    throw new Error('The local recognizer could not reliably align the complete transcript.');
+  }
+  for (const [index, word] of words.entries()) {
+    const {text, startSeconds, endSeconds} = word;
+    if (tokens(text).join(' ') !== expected[index] || !Number.isFinite(startSeconds) ||
+        !Number.isFinite(endSeconds) || startSeconds < 0 || endSeconds <= startSeconds ||
+        endSeconds > durationSeconds || (index > 0 && startSeconds < words[index - 1].startSeconds)) {
+      throw new Error(`Local word timing did not validate at word ${index + 1}.`);
+    }
+  }
+  return alignment;
+}
+
+export function alignSpeech(wav, transcript, recognitionWav) {
+  const run = (tool, args) => execFileSync(process.execPath, [remotion, tool, ...args], {
+    encoding: 'utf8', windowsHide: true, timeout: 30000,
+  });
+  const durationSeconds = Number(run('ffprobe', [
+    '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', wav,
+  ]).trim());
+  run('ffmpeg', ['-v', 'error', '-y', '-i', wav, '-ar', '16000', '-ac', '1',
+    '-c:a', 'pcm_s16le', recognitionWav]);
+  const result = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', recognize], {
+    encoding: 'utf8', windowsHide: true, timeout: 30000,
+    env: {...process.env, OPENFLOW_ALIGNMENT_TEXT: tokens(transcript).join(' '),
+      OPENFLOW_ALIGNMENT_WAV: resolve(recognitionWav)},
+  });
+  return {durationSeconds, ...validateAlignment(JSON.parse(result), transcript, durationSeconds)};
+}
+
+export function findAnchor(words, phrase) {
+  const expected = tokens(phrase);
+  const matches = words.filter((_word, index) => expected.length > 0 &&
+    expected.every((text, offset) => words[index + offset] &&
+      tokens(words[index + offset].text).join(' ') === text));
+  if (matches.length !== 1) throw new Error(`Expected one narration anchor for "${phrase}".`);
+  return matches[0].startSeconds;
+}
+
+export function buildCaptions(words, phrases) {
+  let offset = 0;
+  const captions = phrases.map((text) => {
+    const expected = tokens(text);
+    const spoken = words.slice(offset, offset + expected.length);
+    if (!expected.length || spoken.length !== expected.length ||
+        !expected.every((word, index) => tokens(spoken[index].text).join(' ') === word)) {
+      throw new Error(`Caption does not match the aligned transcript: ${text}`);
+    }
+    offset += expected.length;
+    return {text, startSeconds: spoken[0].startSeconds, endSeconds: spoken.at(-1).endSeconds};
+  });
+  if (offset !== words.length) throw new Error('Captions do not cover the full narrated transcript.');
+  return captions.map((caption, index) => ({...caption,
+    endSeconds: Math.min(caption.endSeconds, captions[index + 1]?.startSeconds ?? Infinity)}));
+}

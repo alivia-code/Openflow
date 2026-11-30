@@ -20,14 +20,29 @@ const demo: EditorialChartProps = {
 
 export function Root() {
   return (
-    <Composition
-      id="EditorialTest"
-      component={EditorialChart}
-      defaultProps={demo}
-      width={1080}
-      height={1920}
-      fps={fps}
-      durationInFrames={editorialDurationSeconds * fps}
-    />
+    <>
+      <Composition
+        id="EditorialTest"
+        component={EditorialChart}
+        defaultProps={demo}
+        width={1080}
+        height={1920}
+        fps={fps}
+        durationInFrames={editorialDurationSeconds * fps}
+      />
+      <Composition
+        id="EditorialNarrated"
+        component={EditorialChart}
+        defaultProps={demo}
+        width={1080}
+        height={1920}
+        fps={fps}
+        durationInFrames={editorialDurationSeconds * fps}
+        calculateMetadata={({props}) => ({
+          durationInFrames: props.narration ? Math.ceil((props.narration.durationSeconds + 0.4) * fps) :
+            editorialDurationSeconds * fps,
+        })}
+      />
+    </>
   );
 }

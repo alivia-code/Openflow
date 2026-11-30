@@ -1,4 +1,11 @@
-import {AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Easing, Html5Audio, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+
+type Narration = {
+  src: string;
+  durationSeconds: number;
+  captions: {text: string; startSeconds: number; endSeconds: number}[];
+  cues: {headingSeconds: number; chartSeconds: number; barSeconds: number[]; takeawaySeconds: number};
+};
 
 export type EditorialChartProps = {
   kicker: string;
@@ -8,6 +15,7 @@ export type EditorialChartProps = {
   accent: string;
   /** Non-negative values, ordered as they should appear. */
   points: {label: string; value: number; display: string}[];
+  narration?: Narration;
 };
 
 const ink = '#172820';
@@ -31,14 +39,19 @@ export function EditorialChart({
   takeaway,
   accent,
   points,
+  narration,
 }: EditorialChartProps) {
   const frame = useCurrentFrame();
-  const {durationInFrames} = useVideoConfig();
+  const {durationInFrames, fps} = useVideoConfig();
   const progress = frame / Math.max(1, durationInFrames - 1);
-  const heading = reveal(progress, 0, 0.09);
-  const chart = reveal(progress, 0.09, 0.1);
-  const conclusion = reveal(progress, 0.66, 0.12);
+  const seconds = frame / fps;
+  const cues = narration?.cues;
+  const heading = cues ? reveal(seconds, cues.headingSeconds, 0.45) : reveal(progress, 0, 0.09);
+  const chart = cues ? reveal(seconds, cues.chartSeconds, 0.3) : reveal(progress, 0.09, 0.1);
+  const conclusion = cues ? reveal(seconds, cues.takeawaySeconds, 0.5) : reveal(progress, 0.66, 0.12);
   const scale = Math.max(1, ...points.map(({value}) => value)) * 1.15;
+  const caption = narration?.captions.find(({startSeconds, endSeconds}) =>
+    frame >= Math.ceil(startSeconds * fps) && frame < Math.ceil(endSeconds * fps));
 
   return (
     <AbsoluteFill
@@ -49,6 +62,7 @@ export function EditorialChart({
         padding: '156px 96px 0',
       }}
     >
+      {narration && <Html5Audio src={staticFile(narration.src)} />}
       <header style={{opacity: heading, transform: `translateY(${28 * (1 - heading)}px)`}}>
         <div style={{display: 'flex', alignItems: 'center', gap: 20, color: accent}}>
           <div style={{width: 56, height: 5, backgroundColor: accent}} />
@@ -83,8 +97,10 @@ export function EditorialChart({
           <div style={{position: 'absolute', inset: 0, display: 'flex', gap: 20}}>
             {points.map(({label, value, display}, index) => {
               const start = 0.16 + (0.32 * index) / Math.max(1, points.length - 1);
-              const growth = reveal(progress, start, 0.14);
-              const labelOpacity = reveal(progress, start + 0.06, 0.08);
+              const barCue = cues?.barSeconds[index];
+              const growth = barCue === undefined ? reveal(progress, start, 0.14) : reveal(seconds, barCue, 0.48);
+              const labelOpacity = barCue === undefined ? reveal(progress, start + 0.06, 0.08) :
+                reveal(seconds, barCue + 0.16, 0.22);
               const height = (value / scale) * plotHeight * growth;
 
               return (
@@ -143,6 +159,24 @@ export function EditorialChart({
       }}>
         {takeaway}
       </div>
+      {caption && (
+        <div style={{
+          position: 'absolute',
+          bottom: 148,
+          left: 96,
+          right: 96,
+          padding: '24px 35px',
+          backgroundColor: ink,
+          color: paper,
+          borderRadius: 20,
+          textAlign: 'center',
+          fontSize: 44,
+          fontWeight: 600,
+          lineHeight: 1.25,
+        }}>
+          {caption.text}
+        </div>
+      )}
     </AbsoluteFill>
   );
 }

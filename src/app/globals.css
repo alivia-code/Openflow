@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme static {
+  --color-canvas: #1c1f1d;
+  --color-panel: #292e2a;
+  --color-sage: #a9bca3;
+  --color-peach: #e6c5ae;
+  --color-paper: #f2f1eb;
+  --color-muted: #818981;
+  --color-secondary-text: #adb5ad;
+  --color-error: #ffb4ab;
+  --font-sans: "DM Sans", Inter, system-ui, sans-serif;
+  --font-heading: Geist, Inter, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sage);
+  outline-offset: 3px;
+}

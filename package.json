@@ -2,10 +2,15 @@
   "name": "openflow",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "test": "node --test tests/*.test.mjs",
     "check:providers": "node scripts/check-provider-access.mjs",
     "narration:samples": "node scripts/narration-samples.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "studio": "remotion studio",
     "render": "remotion render EditorialTest out/editorial-test.mp4",
     "render:narrated": "node scripts/prepare-stage-c.mjs && remotion render EditorialNarrated runs/stage-c/editorial-narrated.mp4 --config=remotion.stage-c.config.ts --public-dir=runs/stage-c/assets --props=runs/stage-c/render-props.json",
@@ -14,13 +19,17 @@
   },
   "dependencies": {
     "@fontsource/inter": "5.2.8",
-    "react": "19.2.0",
-    "react-dom": "19.2.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "remotion": "4.0.547"
   },
   "devDependencies": {
     "@remotion/cli": "4.0.547",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.19.4",
     "@types/react": "19.2.2",
+    "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }
 }

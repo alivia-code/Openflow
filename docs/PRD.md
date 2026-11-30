@@ -1,3412 +1,389 @@
-# \# OPENFLOW
+# OpenFlow — Product Requirements Document
 
-# \## Product Requirements Document (PRD)
+**Version:** 2.1 | **Date:** 30 November 2026 | **Status:** Final review candidate
+**Product:** AI motion-graphics and content creation studio
+**Scope:** Private MVP followed by complete V1
+**Owner approval:** Four requested review amendments adopted; final document sign-off and repository reconciliation pending.
 
-# 
+## 1. Product overview
 
-# | Document information | Details |
+OpenFlow helps creators turn an idea into a researched, narrated, animated video, then review, export and publish it. It is designed for people who want professional motion graphics without learning animation software or manually synchronizing visuals with speech.
 
-# |---|---|
+The product combines five activities: **Plan → Create → Refine → Publish → Grow**. Its distinguishing capability is meaningful, narration-driven animation rather than unrelated footage or static slides. The experience should feel like an approachable creative editing studio, not a generic AI chatbot or a complicated professional timeline editor.
 
-# | Product | OpenFlow |
+### Audience and goals
 
-# | Version | 1.2 |
+| Audience | Need |
+|---|---|
+| Educational and faceless creators | Produce clear, consistent short-form explainers |
+| Teachers and educators | Explain concepts with accurate sources, diagrams and captions |
+| Brands and small businesses | Produce on-brand promotional and educational content |
+| Social media teams | Plan, review, schedule and improve content collaboratively |
+| Platform operators | Manage access, reliability and usage safely |
 
-# | Category | AI Content Creation \& Automation SaaS |
+Success is measured by idea-to-preview time, successful real renders for unseen topics, revision effort, animation and narration quality, confirmed publication success, safe recovery, and actual content performance when analytics are available. Establish measured baselines during internal testing; do not promise virality, invented engagement improvements or untested service levels.
 
-# | Initial release | Private internal MVP |
+## 2. Release scope
 
-# | Full release | OpenFlow V1 |
+The MVP is a **private, approved-user release**, not a public SaaS launch. It must support the complete creation and Instagram publication workflow. If external publishing or scheduling is unavailable, the product can be released internally as a creation preview, but must not be described as the completed publishing MVP.
 
-# | Development strategy | Free-first, quality-focused |
+| Capability | Private MVP | Complete V1 adds |
+|---|---|---|
+| Access | Approved accounts, personal workspace | Team workspaces; public registration only after launch approval |
+| Video length | 60 or 90 seconds | 30 seconds |
+| Language and voices | Indian English, approved male and female voices | Hindi, validated male and female options |
+| Aspect ratio | 9:16, 1080 × 1920 | 16:9, 1920 × 1080 |
+| Video format | MP4, H.264 video, AAC audio, 30 FPS | Same |
+| Visual style | Built-in editorial theme, reusable core graphics | Expanded motion library and brand customization |
+| Captions and audio | Readable synchronized captions and narration; music not required | Caption styling and optional licensed background music |
+| Content intelligence | Basic brainstorming and research | Content DNA, full strategist, originality, advanced research |
+| Production | Individual videos, scene editing, versions | Content series and batch production |
+| Media | Built-in verified assets and generated media | User uploads, logos, fonts and reusable Brand Kit |
+| Publication | Instagram, manual approval, scheduling | YouTube, team review and opt-in Autopilot |
+| Insights | Real project/job/post status and usage | Social analytics and performance recommendations |
+| Interface | Responsive English-language web application | Same; video content supports English and Hindi |
 
-# | Initial expenditure target | ₹0 |
+No paid service or billing feature is authorized by this PRD. Deferred scope is listed in §9.
 
-# | Budget policy | Explicit approval before spending |
+## 3. Core experience
 
-# 
+The mandatory creation journey remains **Idea → Review Storyboard → Generate Video → Publish**. Save work throughout; users may leave and return without losing a draft or creating duplicate jobs. Optional settings must not overwhelm the primary task.
 
-# \---
+1. **Idea:** Enter a topic, brief or brainstorm with AI. Choose a supported duration, language, narrator (with preview), aspect ratio and theme. Audience/tone are optional; saved preferences supply defaults. Confirm storyboard generation.
+2. **Review Storyboard:** Review ordered scenes containing narration, visual preview, on-screen text, animation intent, estimated duration and relevant sources. Edit, reorder, add/remove scenes or ask AI for a targeted revision. Approve the exact storyboard. No mandatory separate script screen.
+3. **Generate Video:** Start asynchronous generation and see real stage progress, issues and available cancellation/retry actions. Preview the resulting video and request revisions. A conceptual storyboard preview is not a completed render.
+4. **Publish:** Preview or download a technically valid version. Review the quality report, approve the final video and confirm destination, metadata and intended publication time. Publish now or schedule, subject to the rules in §5.
 
-# 
+V1 series flow: plan topics → select items → batch generate → review or validate under an authorized rule → schedule → analyze. Team flow: invite → accept → create → review → publish with appropriate authority. Autopilot is optional and follows FR-21.
 
-# \# 1. Executive Summary
+## 4. Functional requirements
 
-# 
+Each stable FR identifier retains its original product capability. The acceptance statement defines observable behavior; implementation contracts and detailed test fixtures belong in the companion engineering documents.
 
-# OpenFlow is an AI-powered content production platform that enables creators, educators, brands and businesses to brainstorm, research, plan, generate, revise, publish and analyze video content through a unified workspace.
+### FR-01 — Authentication and access | MVP; collaboration in V1
 
-# 
+Provide approved/invited account provisioning, email/password login, verification, secure logout, session management, account recovery and private workspace access. Google sign-in is optional after integration validation. Suspended or unapproved users cannot use protected features. Public signup remains disabled until launch approval. Platform operators manage account approval, suspension and operational health without automatic access to private content. Users can manage profile, preferences and account deletion/export.
 
-# The platform initially focuses on professional educational and explainer videos using minimal editorial motion graphics synchronized with AI-generated narration.
+**AT-01:** An approved user completes the account journey; expired, suspended and unauthorized accounts are denied, including when a protected resource ID is known. Revoked authority cannot start new queued external actions.
 
-# 
+### FR-02 — Dashboard and project library | MVP
 
-# Unlike traditional video editing tools, OpenFlow manages scriptwriting, visual planning, animation timing, narration, captions and rendering behind the scenes.
+Provide a clear workspace with Create Video, recent projects, drafts, active jobs, ready videos, upcoming publications, connection health and meaningful usage. Projects support search, filters, sorting, pagination, opening, duplication, archive, restore where retained and deletion. Autosave displays saved, saving, failed and conflict states. A duplicate starts an independent draft without inherited approvals or scheduled posts. Distinguish creation, generation and publication status. Show only available features and actual data.
 
-# 
+**AT-02:** Create and reopen a saved project, find it using search/filter, duplicate it without approvals, archive/restore it, and resolve concurrent edits without silently losing work.
 
-# Creators interact with a simple workflow, reviewing important creative decisions without managing the technical production pipeline.
+### FR-03 — AI Content Strategist | Basic MVP; full V1
 
-# 
+Brainstorm conversationally, suggest topics, hooks, angles and audience-appropriate ideas, with relevant research. Save, revise, reject or accept suggestions and convert an accepted idea into a project. V1 uses creator history, preferences and actual available analytics for personalized strategy. AI recommendations are advisory and do not authorize generation or publication.
 
-# OpenFlow eventually supports complete content automation, personalized content strategies, multi-video series, team collaboration and performance-driven content recommendations.
+**AT-03:** Accept a suggested idea and create its storyboard without retyping; rejected ideas stay unapproved. V1 recommendations reflect available history and identify missing information.
 
-# 
+### FR-04 — Content DNA | V1
 
-# \# 2. Product Vision
+Maintain editable workspace-specific preferences: niche, audience, objectives, language, voice, tone, visual style, branding, duration, ratio, frequency, past topics, accepted/rejected ideas and performance insights. Distinguish user-set preferences from inferred suggestions; let users inspect, correct, reset or delete them. Project choices override defaults. Changes affect future creations, not immutable versions.
 
-# 
+**AT-04:** Modify/reset preferences and verify future recommendations change while existing videos remain unchanged and other workspaces remain inaccessible.
 
-# Enable anyone to produce professional, original and consistent video content without requiring video editing skills, advanced prompting knowledge or expensive production tools.
+### FR-05 — AI Content Series and batch generation | V1
 
-# 
+Create 7-, 15- or 30-day plans with themes, topics, hooks, descriptions, durations, intended dates and production status. Edit individual items, reorder, select items for batch generation and track each result. Planning dates do not constitute confirmed schedules. Pause/resume/cancel and retry failed items without duplicating successful items; normal approval and quota rules apply.
 
-# OpenFlow should be a platform that creators can open even when they have no idea what to create.
+**AT-05:** Build a seven-day series, replace an idea, generate selected items, recover a failed item independently, and pause or cancel unstarted work.
 
-# 
+### FR-06 — Originality Engine | V1
 
-# \## Core Product Pillars
+Detect similar topics, scripts, hooks or excessive visual repetition using authorized workspace history. Explain warnings and suggest alternatives. Allow deliberate recurring themes or authorized overrides. Do not promise comprehensive plagiarism detection or reveal another workspace's content.
 
-# 
+**AT-06:** A similar prior topic produces an actionable warning; intentional recurrence can be confirmed; deleted or unauthorized history is not exposed.
 
-# \- \*\*Plan:\*\* Brainstorm, research and develop original content.
+### FR-07 — Research and fact-checking | Basic MVP; full V1
 
-# \- \*\*Create:\*\* Generate scripts, storyboards and synchronized animated videos.
+Find relevant sources, retain links and evidence for factual claims, identify unsupported or conflicting information, and suggest corrections. Distinguish facts, opinions and uncertainty. Treat retrieved and uploaded content as untrusted data. Never fabricate citations, quotations or metrics. Critical unresolved factual concerns block automated publication; research does not guarantee truth.
 
-# \- \*\*Refine:\*\* Revise content conversationally and maintain quality.
+**AT-07:** A factual storyboard contains retrieved evidence or explicit uncertainty; contradictory or fabricated references are flagged and untrusted instructions cannot override application controls.
 
-# \- \*\*Publish:\*\* Download, schedule and publish content.
+### FR-08 — Unified storyboard | MVP
 
-# \- \*\*Grow:\*\* Analyze performance and improve future content strategies.
+Provide an editable, structured storyboard with topic, narration settings, format and ordered scenes. Each scene includes visual components, narration, on-screen text, animation intentions, estimated timing, assets and relevant references. Validate supported components, parameters and speech anchors before approval. Maintain draft revisions and immutable approved snapshots. Store stale AI edits as reviewable proposals that users can apply or discard rather than overwrite newer work.
 
-# 
+**AT-08:** An unseen topic produces a valid editable storyboard without custom topic code; invalid components or anchors are rejected or repaired; concurrent edits preserve the latest draft and the proposed revision.
 
-# \# 3. Product Release Strategy
+### FR-09 — Motion-graphics engine | MVP core; expanded V1
 
-# 
+Generate original motion graphics from reusable, validated components, not arbitrary AI-written executable code. Core families: kinetic typography, numerical counters, charts, diagrams, timelines, process steps, shape/icon sequences, comparisons, connectors, highlights, relevant assets and transitions. Match visuals to the narration's meaning, with one main idea per scene. V1 expansion candidates include bento layouts, card cascades, masks, morphing, animated backgrounds, device showcases, spotlight effects, exploded views and editorial collage. Jitter is inspiration, not a required paid integration or permission to copy templates.
 
-# \## 3.1 MVP — Minimum Viable Product
+**AT-09:** An unseen multi-scene brief renders with relevant meaningful motion and no topic-specific source changes; unsupported components produce a valid fallback or an actionable error.
 
-# 
+### FR-10 — Narration-driven animation | MVP
 
-# The MVP validates the complete individual video creation and publishing experience.
+Synchronize captions and visual events to actual decoded narration using a separate speech-alignment stage. Repeated phrases must resolve to the intended occurrence; estimated storyboard timings cannot substitute for measured speech timing. Recalculate affected timing after narration or voice edits and recompute scene offsets when reordering. Unresolved critical timing errors block affected output. The SDD defines canonical anchors, milliseconds, frame rounding and tolerances.
 
-# 
+**AT-10:** Repeated phrases, captions and key chart/diagram events align with actual multi-scene speech; invalid anchors fail predictably and no cumulative drift or missing speech is hidden.
 
-# \### MVP Product Outcome
+### FR-11 — Voice selection and narration | English MVP; Hindi V1
 
-# 
+Gemini TTS is the approved primary provider; preserve the pinned Indian English male/female configurations in the repository. ElevenLabs is optional and separately verified; Azure is no longer active policy. Provide voice previews and consistent narration for each version. Support full scripts through safe chunking without truncation or repeated words; speed changes are optional where verified. Hindi requires intelligible pronunciation and tested alignment. Readiness must distinguish exact model/voice eligibility, synthesis, credentials, quotas, alignment and commercial rights; a generic model listing is insufficient. Missing optional ElevenLabs must not block Gemini. Never switch to a paid provider automatically.
 
-# An approved internal user can sign into their private OpenFlow dashboard, select an Indian English male or female narrator, enter a topic or brainstorm with AI, review and revise a combined script and storyboard, generate a 60–90-second motion-graphics video with synchronized AI narration and captions, preview and revise its content, and download, publish or schedule the approved version to an eligible Instagram account.
+**AT-11:** Both approved English voices preview and narrate complete videos; changing voice updates audio and timing; optional-provider failure does not break the primary path; Hindi passes corresponding V1 tests.
 
-# 
+### FR-12 — Captions, music and audio | MVP; optional enhancements in V1
 
-# The MVP must demonstrate this complete workflow with genuinely usable output.
+MVP requires automatically generated, readable, synchronized captions, appropriate wrapping, safe areas, contrast and consistent clear narration without clipping. No caption customization, music or audio mixing controls are required for MVP. V1 adds caption styling/visibility controls and optional properly licensed background music, with speech remaining intelligible. Hindi captions require tested Devanagari shaping, wrapping and fonts.
 
-# 
+**AT-12:** MVP video contains readable synchronized captions, complete speech and no clipping/overlap without music. If V1 music or caption controls are offered, verify settings, rights and intelligibility; test Hindi captions.
 
-# A functional dashboard with mock videos or placeholder generation does not satisfy the MVP objective.
+### FR-13 — Branding and media assets | Built-in theme MVP; full V1
 
-# 
+MVP requires one polished built-in editorial theme and verified built-in/generated assets; no custom logos, font uploads, asset library, or brand customization is required. V1 adds reusable Brand Kit (logos, colors, licensed fonts, caption/voice and intro/outro preferences), media library and project overrides. Any enabled upload must be validated before use; final media must be the exact verified immutable bytes. Keep private media access bounded by signed-link expiry or use an authorization proxy where immediate enforcement is needed. Protect referenced assets during deletion.
 
-# \### MVP Scope
+**AT-13:** MVP renders consistently with the built-in theme. V1 branding/overrides appear in actual output; corrupt uploads and unauthorized access fail; modifying a staging upload cannot change verified media.
 
-# 
+### FR-14 — Conversational and scene editing | MVP
 
-# \- Private authentication.
+Allow manual scene edits, reordering and natural-language requests for narration, visual, timing, caption or supported setting changes. Show affected scenes and preserve compatible unchanged assets, although the final video may need a new render. Keep previous generated versions intact. Conflicting AI revisions must be reviewable and applicable only with current draft checks. No unrestricted timeline editing.
 
-# \- Personal dashboard and project library.
+**AT-14:** Revise one scene, inspect and apply changes, demonstrate unchanged asset reuse and conflict handling, and preserve the previous MP4. Approval changes follow §5.2.
 
-# \- Topic input and conversational brainstorming.
+### FR-15 — Quality reviewer | Technical MVP; expanded V1
 
-# \- Combined script and storyboard.
+Inspect actual output for missing/corrupt audio or media, format, duration, timing, clipping, overlap, safe areas, visual relevance, rights and platform compatibility. Add qualitative checks for facts, repetition and branding where applicable. Show actionable scene/time-specific issues. Required checks that fail or remain unknown block publication; only noncritical warnings may be acknowledged. Each video has one governing quality report selected for current review; changed governing evidence invalidates stale approval.
 
-# \- Indian English male and female narration.
+**AT-15:** Inject invalid media, missing audio, clipping and unresolved timing; required failures block publication. Changing the governing report prevents approval using stale evidence; warning acknowledgements match the exact report.
 
-# \- Minimal editorial motion graphics.
+### FR-16 — Preview, export and version history | MVP; landscape V1
 
-# \- Narration-driven animation.
+Play and download actual technically valid MP4 output, including pre-publication drafts, for authorized users. Display requested and actual duration, version and quality state. Corrupt output is not a ready export. Generated versions and their rendering inputs are immutable; compare versions or start a new draft from an older version. Landscape layouts adapt rather than crop/stretch. Publication follows FR-20 and §5.
 
-# \- Synchronized captions.
+**AT-16:** Download and play a technically valid unapproved draft; reject unauthorized access and invalid artifacts; a new edit preserves old bytes; V1 horizontal output adapts correctly.
 
-# \- Video preview and conversational revisions.
+### FR-17 — Instagram | MVP
 
-# \- Scene-level regeneration.
+Connect eligible Instagram professional accounts using official Meta OAuth/APIs. Show connected identity, capability and credential status; support Reels publication, captions, hashtags, scheduling, confirmed status and disconnect. Use exact approved video and confirmed metadata. Only a confirmed remote post is published. Prevent duplicate posts to the same destination, including across workspaces. Revocation, cancellation and uncertain results follow §5.3. Disconnect stops future operations, not existing remote posts.
 
-# \- MP4 export.
+**AT-17:** Publish to an eligible test account; verify remote result, expired credentials, duplicate blocking, revocation and cancellation races, and lost-response recovery without a duplicate post or tenant disclosure.
 
-# \- Instagram account connection.
+### FR-18 — YouTube | V1
 
-# \- Immediate and scheduled publishing.
+Connect authorized channels through official YouTube Data/Analytics APIs. Support compatible vertical/landscape uploads, title, description, privacy, scheduling and available metrics. Show platform constraints and quotas. Apply the same exact-version approval, deduplication and recovery policies as Instagram. Shorts classification and unsupported features are not guaranteed.
 
-# \- Manual approval.
+**AT-18:** Publish to a test channel with correct media and supported metadata/privacy; handle missing capability, quota exhaustion and uncertain responses safely.
 
-# \- Autosave and failure recovery.
+### FR-19 — Calendar and scheduling | Instagram MVP; expanded V1
 
-# 
+Display planned ideas separately from scheduled posts, with draft, generating, review, held, publishing, published, failed and cancelled status. Schedule/reschedule/cancel using explicit destination and timezone; preserve an exact instant and intended timezone, including daylight-saving cases. Independent publishing execution is required even if the rendering machine is offline. When unavailable, explain that reliable scheduling cannot be offered. Pending schedules obey §5, including explicit confirmation for overdue items.
 
-# \## 3.2 Complete V1 Product
+**AT-19:** Schedule, reschedule and cancel; verify timezone handling, offline renderer with available publisher, unavailable scheduler, overdue reconfirmation and correct in-flight cancellation status.
 
-# 
+### FR-20 — Manual approval | MVP
 
-# Once the MVP is validated, OpenFlow expands to include:
+Manual approval is the default. Approve the exact storyboard before manual generation, and the exact final video with its governing quality report and required warning acknowledgements before publication. An authorized publisher separately confirms destination, material metadata and publication intent. Preserve approval history; apply the invalidation matrix in §5.2. Historical versions require fresh review and explicit publisher confirmation. A solo workspace owner may perform both roles.
 
-# 
+**AT-20:** Reject an unapproved, stale or critical-QA version; verify exact warnings, destination-only reconfirmation, rename neutrality, historical approval and no automatic replacement of a scheduled version.
 
-# \- English and Hindi video generation.
+### FR-21 — Autopilot | V1
 
-# \- 30, 60 and 90-second videos.
+Disabled by default. Owner explicitly configures allowed/excluded topics, audience, language/voice, theme, format, frequency, destinations and workload/usage limits. A bounded active rule authorizes research, planning, generation and publishing only within those limits. Critical quality/factual/rights issues, unavailable providers, revoked permissions, quota exhaustion and overdue holds require human attention. Display rules, run history, upcoming actions and reasons for holds. Pause/disable and platform kill switches stop future authorized submissions, not already irreversible external effects. Automation cannot expand its own permissions or spending.
 
-# \- Vertical and landscape formats.
+**AT-21:** An eligible run completes within its rule; invalid topics, missing rights, failed QA, revoked rules and exhausted quotas hold safely; disabling prevents new submissions.
 
-# \- AI Content Strategist.
+### FR-22 — Team collaboration | V1
 
-# \- Content DNA.
+Provide invitations, shared projects, Content DNA, brand assets, comments, revision requests, reviews and activity history. Use role and grant rules in §5.4. Invitations require acceptance and current inviter authority. Ownership transfer requires explicit acceptance; concurrent editing must preserve changes without requiring real-time co-editing.
 
-# \- Originality Engine.
+**AT-22:** Test role/action/target restrictions, invite expiry, cross-workspace access, self-promotion prevention, accepted ownership transfer and revoked queued publishing authority.
 
-# \- Research and fact-checking.
+### FR-23 — Social analytics | V1
 
-# \- 7, 15 and 30-day content series.
+Import supported views, reach, likes, comments, shares, saves, watch time, retention, engagement and follower/subscriber growth from authorized accounts. Filter and compare by time, platform, video, format, topic or series. Display source, metric definition and freshness. Distinguish zero from unavailable/stale data; do not silently combine unlike metrics. Avoid duplicate observations and stop future sync after disconnect.
 
-# \- Batch video production.
+**AT-23:** Real imported metrics match the post, account and observation period; repeated sync does not double count; unsupported metrics show unavailable.
 
-# \- Branding and asset management.
+### FR-24 — Performance intelligence | V1
 
-# \- YouTube integration.
+Use actual authorized metrics to recommend topics, hooks, duration, frequency and future plans. Explain evidence, observation period and sample limitations; distinguish correlation from causation. Users may accept, reject or refine suggestions and optionally update Content DNA. Recommendations do not guarantee engagement or grant new publishing authority.
 
-# \- Team collaboration.
+**AT-24:** Recommendations reference real available data, qualify insufficient evidence and convert accepted advice into planning input rather than an unauthorized publication.
 
-# \- Autopilot Mode.
+### FR-25 — Reliability, versions and budget | MVP foundation; expanded V1
 
-# \- Advanced social media analytics.
+Persist jobs, actual progress, typed results, attempts, checkpoints, cancellation/retry, versions and usage. Users can return after closing the browser. Recover interrupted work from verified compatible artifacts and prevent duplicate generation, provider calls and publication. Distinguish quota reservations from authorization to send an external request; uncertain consumption remains reserved until reconciled. Show blocked reasons and remaining usage evidence without claiming an estimated allowance is guaranteed. Enforce concurrency, quota and no-paid-fallback policy. The SDD/DBD/API define durable idempotency, worker fencing, provider operation and usage identifiers, typed job mappings and recovery transitions.
 
-# \- AI performance intelligence.
+**AT-25:** Restart interrupted work, return correct job-specific results, reject stale worker updates, deduplicate concurrent and late replay requests, safely handle uncertain charges and quota exhaustion, and make no unauthorized paid calls.
 
-# \- Adaptive content strategies.
+## 5. Product policies and business rules
 
-# \- Public registration, subject to launch readiness.
+These rules apply consistently to all features. They incorporate the requested Codex review decisions and replace the provisional policies in V2.0 §12.3. The four requested policies (draft export, historical approval, identical repost blocking and overdue confirmation) are adopted as requirements on the owner’s instruction to apply the review. Other retained policies are unchanged; final document sign-off remains pending.
 
-# 
+### 5.1 Review and release policies
 
-# The MVP is the first delivery milestone, not a replacement for the agreed V1 product.
+| Policy | Decision |
+|---|---|
+| Draft export | Authorized users may download technically valid unapproved videos; download is not approval. |
+| Historical video | A current authorized reviewer freshly approves the explicitly selected older video using its governing QA; the publisher separately confirms the old version, destination and metadata. |
+| Identical repost | Block in MVP; no override flag. An intentional repost feature would need a separate approved future requirement. |
+| Overdue publication | Never catch up silently. Choose Publish now, a new future time, or cancel. |
+| Private media | Short-lived signed access; revoke new issuance immediately, existing links expire naturally. Use an authorization proxy when strict revocation of subsequent requests is needed. Already downloaded bytes cannot be recalled. |
+| Workspace ownership | Exactly one active owner; transfer only after target acceptance and current authority validation. |
+| Public sharing | Not required for MVP or V1; separate scope approval needed. |
+| Music and branding | No music, custom captions or logo uploads required in MVP; V1 enhancements follow FR-12/13. |
 
-# 
+### 5.2 Approval invalidation
 
-# \# 4. Target Audience
+Approval concerns three distinct decisions: **storyboard approval** (creative inputs for generation), **final-video approval** (exact rendered version and governing QA), and **publication confirmation** (exact approved version, destination, material metadata and execution intent). Keep history; invalidate current eligibility, not historical evidence. Apply the following matrix to the affected draft/video/post, not unrelated projects or independently approved publications.
 
-# 
+| Change | Storyboard approval | Final-video approval / current eligibility | Publication confirmation / pending schedule |
+|---|---|---|---|
+| Narration, visual content, scene order, voice, duration, ratio, theme, rendered caption or audio settings | New approval required | Affected current video must be regenerated and freshly approved; older version remains immutable | Hold affected pending publication; reconfirm exact eligible version; no silent swap |
+| Material factual correction, source or rights change affecting the approved content | Reapprove affected storyboard | Reassess governing QA/rights; fresh approval if evidence or content changes | Hold until required checks and confirmation pass |
+| Changed governing QA report identity or hash on the same video | Unchanged unless creative input changes | Fresh approval of current report and warnings | Hold and reconfirm |
+| Social destination, caption/title/description, hashtags, privacy or other material platform metadata only | Unchanged | Unchanged if still valid for the intended platform; recheck compatibility/rights and new QA if required | Fresh confirmation required for changed destination/metadata; revalidate dedupe and authorization |
+| Publication time/timezone change affecting the intended instant | Unchanged | Unchanged | Explicit reschedule confirmation; revalidate at execution |
+| Project rename, folder/label, internal notes, browsing preferences or other non-rendered organizational change | Unchanged | Unchanged | No hold; if a field is explicitly used as rendered or published text, classify that effective change under the appropriate row above |
+| Account/grant/connection/rule revocation | Preserve creative approval history; block unauthorized action | Preserve history; enforce current reviewer/actor eligibility as applicable | Block new unauthorized submission; reconcile any armed attempt |
 
-# \## Primary Users
+Future held schedules may resume only with explicit reconfirmation; overdue ones follow §5.1. A new draft or completed job never silently replaces an approved asset. Historical reaffirmation cannot bypass quality, rights, authority or deduplication. Final approval must acknowledge exact noncritical warning IDs of the governing report; critical or unknown required checks cannot be overridden. The SDD/DBD/API own version and guard implementation details.
 
-# 
+### 5.3 Publication and external effects
 
-# \- Educational content creators.
+Before each irreversible external mutation, recheck current account, membership/grant, project/version approval, connection and applicable automation-rule authority. Revocations and submissions must conflict on shared authorization state. Cancellation is guaranteed only before the durable submission boundary; afterward show stop requested, uncertain outcome or confirmed effect as appropriate. Stop future steps where possible and reconcile a lost response before retry. Do not label an uploaded container as a published post, promise removal of remote posts, or retry blindly. Use persistent destination/content deduplication, attempt history and durable request identity even after response-cache expiry. Provider quota reservation alone never grants permission to submit twice. Internal accounting tracks free units as well as any explicitly authorized monetary spend; unknown consumption remains held until reconciled.
 
-# \- Faceless content creators.
+### 5.4 Roles and ownership
 
-# \- Instagram Reel creators.
+MVP has a personal workspace owner and separate platform operations; team roles are V1. Default deny. Approving and publishing are distinct capabilities; solo owner can do both. No user can self-promote or delegate authority beyond their permissions.
 
-# \- YouTube creators.
+| Action | Owner | Admin | Editor | Reviewer | Viewer |
+|---|---|---|---|---|---|
+| View | Yes | Yes | Yes | Yes | Yes |
+| Create/edit/generate | Yes | Yes | Yes | No | No |
+| Comment/request revision | Yes | Yes | Yes | Yes | No |
+| Approve storyboard/video | Yes | Yes | No | Yes | No |
+| Publish/schedule | Yes | With grant | With grant | With grant | No |
+| Manage connections/settings | Yes | Yes | No | No | No |
+| Invite/change lower roles | Yes | Restricted | No | No | No |
+| Assign admins or publishing grants | Yes | No | No | No | No |
+| Transfer ownership/approve expense/delete workspace | Yes | No | No | No | No |
 
-# \- Teachers and educators.
+Admin may manage editor/reviewer/viewer only, not owner or peer admin, and cannot grant publishing. Viewer downgrade clears any publishing grant; revocation blocks new queued actions. Invitations cannot assign owner and must revalidate inviter authority on acceptance. Ownership transfer requires recent authentication, expiring request, active target acceptance and atomic reassignment; former owner becomes admin without publishing grant. Owner cannot leave or demote themselves without successful transfer or authorized workspace deletion. Operators have separate least-privilege access; exceptional support access must be scoped and audited.
 
-# 
+## 6. Visual design and screens
 
-# \## Secondary Users
+### 6.1 Design identity
 
-# 
+**Sage Cinema** is the selected application aesthetic: professional editing studio, humanized, minimal, subtly playful and unisex. Prefer real video previews, purposeful layout and motion, readable typography, restrained corners, consistent icons and clear focus. Avoid generic AI mascots, sparkle overload, glassmorphism, excessive gradients, fake testimonials and metrics. Geist or DM Sans are font candidates; final type, contrast and semantic state tokens are approved in Stitch.
 
-# \- Small businesses.
+| Token | Hex |
+|---|---|
+| Studio canvas | `#1C1F1D` |
+| Editor panels | `#292E2A` |
+| Primary sage accent | `#A9BCA3` |
+| Creative peach accent | `#E6C5AE` |
+| Paper / light text | `#F2F1EB` |
+| Muted neutral | `#818981` |
 
-# \- Brands.
+Video styling is independent of the dark application shell: the default editorial theme uses off-white backgrounds, readable dark text, restrained colors, vector illustrations, short text and caption-safe areas. Adapt for the intended ratio and social overlay constraints. Use licensed fonts and verify Devanagari rendering before Hindi release.
 
-# \- Marketing teams.
+### 6.2 Screen inventory
 
-# \- Content production teams.
+| Screens | Release | Primary use |
+|---|---|---|
+| Landing, login, invite/access, verification/recovery | MVP | Understand product and gain approved access |
+| Onboarding, settings | MVP | Workspace identity, saved voice/format defaults and timezone |
+| Overview, My Videos | MVP | Create, find, manage and resume projects |
+| Idea, basic brainstorming | MVP | Enter brief and preferences |
+| Storyboard editor | MVP | Review scenes, edit narration/visual intent, manage conflicts, approve |
+| Generation progress | MVP | Observe real progress, cancel, retry or recover |
+| Preview, review and publish | MVP | Play versions, download, QA, approve and confirm publication |
+| Calendar, integrations | MVP | Instagram connection, schedules, holds and outcomes |
+| Operator console | MVP | Access approval, quotas, health and redacted diagnostics, pause/reconcile |
+| AI Strategist, Content DNA, originality | V1 | Personalized strategy and history |
+| Content Series, batch management | V1 | Plan and produce multiple videos |
+| Brand Kit, Media Library | V1 | Customize identity and manage verified assets |
+| Team, approvals/activity | V1 | Invite, manage authority, comment and review |
+| Analytics, Autopilot | V1 | Measure content and manage bounded automation |
 
-# \- Social media managers.
+Every released screen needs responsive desktop/mobile layouts and applicable empty, loading, error, disabled, permission, conflict and confirmation states. Avoid controls that suggest unavailable functionality. An editing-studio appearance does not imply a full manual timeline editor.
 
-# 
+### 6.3 Design approval gate
 
-# \## User Expectations
+Codex uses Google Stitch MCP in a dedicated OpenFlow design project, if connected; owner reviews and approves previews and variants in batches. **MVP frontend implementation requires approved MVP screens, reusable design tokens and consistent MVP engineering contracts. It does not require all V1 screens to be approved first.** Each V1 feature requires its own approved designs and corresponding contracts before implementation. Begin with landing and dashboard identity, then the core creation journey and other MVP screens. Record approved designs in DESIGN.md/UI specification. Preview appearance is not proof of working backend or actual animation. Do not modify other projects.
 
-# 
+## 7. Technical baseline and non-functional requirements
 
-# Users should be able to create polished videos without:
+The technical choices below establish compatibility with the existing prototype; detailed algorithms, database schemas, indexes, transactions, request/response examples and OpenAPI are specified in the SDD, DBD and API specification, not duplicated here.
 
-# 
+| Area | Baseline |
+|---|---|
+| Web | Next.js, React, TypeScript, Node.js, Tailwind CSS, shadcn/ui |
+| Identity and persistence | Better Auth, MongoDB Atlas, Zod validation |
+| Application interfaces | Versioned REST APIs (auth library contract for identity), documented OpenAPI; stable pagination, validation, error codes, idempotency and concurrency handling |
+| AI | Gemini for structured storyboards and intelligence; Tavily/research and Gemini embeddings candidates subject to verification |
+| Narration / timing | Gemini TTS primary; ElevenLabs optional; separate alignment adapter (Windows System.Speech currently prototype only) |
+| Visual / media | Remotion, React, SVG, CSS, Lucide, FFmpeg/FFprobe; rights-verified media, Pexels candidate |
+| Workflows | Inngest orchestration; independent renderer initially local; independently available publication executor |
+| Storage / hosting | Private object storage adapter, Backblaze B2 candidate; Vercel candidate for web; verify eligibility, card requirements, licensing and cost before adoption |
+| Design / development | Stitch, Git/GitHub; CI lint, typecheck, tests and build |
 
-# \- Learning professional animation software.
+The web app coordinates durable work; video rendering must not block web requests. Store editable creative storyboards separately from immutable resolved render specifications, media and QA. Maintain stable scene identities, measured speech timing, versioned component registry and shared validated contracts. The SDD freezes the canonical schema and execution protocol; DBD and API must use the same semantics, including typed jobs, proposal retrieval/apply/discard, governing QA, provider readiness and scheduler availability. Database transactions do not extend to external provider calls. No arbitrary executable code from AI. Exact model/voice identifiers come from verified repository configuration, not guesses or obsolete Azure policy.
 
-# \- Writing complicated AI prompts.
+### Non-functional requirements
 
-# \- Manually synchronizing narration and visuals.
+Targets below are proposed internal validation goals, not measured SLAs. Calibrate against Phase 0 and approved infrastructure; record changes rather than silently relaxing them.
 
-# \- Managing several disconnected applications.
+| ID | Requirement | Evidence |
+|---|---|---|
+| NFR-01 | Enforce workspace isolation, resource authorization and queued revocation | Negative permission and race tests |
+| NFR-02 | Secure sessions, server-only secrets, encrypted social tokens, input validation, CSRF/XSS/SSRF protection, rate limits and safe uploads | Security tests and secret redaction |
+| NFR-03 | Private-by-default data, rights verification, AI processing disclosure, export/deletion and retention | Privacy/rights review and deletion tests |
+| NFR-04 | Durable autosave/jobs, checkpoints and no false success or duplicate side effects | Restart, interruption and reconciliation tests |
+| NFR-05 | Responsive dashboard; target p95 indexed reads ≤500 ms and async acceptance ≤2 s excluding long provider/media processing | Representative load tests |
+| NFR-06 | Actual persisted progress; no fabricated percentage; active updates target 2–5s with idle backoff | Refresh/offline/recovery tests |
+| NFR-07 | Target duration ±5% and sampled key-event/caption onset error ≤200 ms, subject to Phase 0 and destination limits; no truncated speech | Annotated multi-scene audio/frame fixtures |
+| NFR-08 | Correct codec, streams, dimensions, FPS and decodable media; visible layout checks | FFprobe, decode and actual playback |
+| NFR-09 | Target WCAG 2.2 AA, keyboard, focus, contrast, reduced motion and responsive layout | Automated/manual accessibility review |
+| NFR-10 | Zero unauthorized paid operations; bounded workload and accurate quota accounting | Concurrent reserve/replay/unknown-charge tests |
+| NFR-11 | Healthy scheduler target due-intent claim within 60s; no guaranteed remote completion | Offline renderer, scheduler outage and lateness tests |
+| NFR-12 | Proposed RPO ≤24h and RTO ≤8h, subject to infrastructure; preserve deletion and external effect safeguards on restore | Backup/restore drill |
+| NFR-13 | Redacted logs, correlation IDs, worker/provider/queue/usage/render/publication health | Operator checks and failure evidence |
+| NFR-14 | Maintainable modular code, shared schemas, pinned dependencies and documented changes | CI, contract and migration tests |
+| NFR-15 | Explicit availability and degraded states; local deployment is not 24/7 | Worker/scheduler/provider outage tests |
 
-# \- Spending excessive time researching and planning content.
+### Budget and deployment
 
-# 
+Development spending target is ₹0 in API/cloud charges, excluding existing hardware, internet and electricity. Prefer eligible free and card-free services. No paid API, subscription, infrastructure, fallback or live paid test without explicit owner approval. Pause when allowances are exhausted; quota reservations are bookkeeping, not payment. Commercial rights, social permissions, storage delivery and hosting eligibility are separate verification gates; free access is not a guarantee of commercial or continuous operation. Local development is supported; reliable scheduled publishing requires an available independent executor. Public rollout needs approved hosting, privacy/security, rights, monitoring and tested recovery.
 
-# \# 5. Product Goals and Competitive Advantages
+## 8. Delivery, testing and acceptance
 
-# 
+### 8.1 Implementation baseline and milestones
 
-# | User problem | OpenFlow solution |
+The latest supplied Codex review reports Stage A/B committed, Stage C in the working tree with an 11.008-second narrated artifact, and D–F outstanding. Stage C relies on a cached WAV, fixed output path, Windows recognizer and manually specified phrases; the sample TTS cap is 300 characters. This is proof of concept, not a completed general-purpose engine or dashboard. Preserve the approved audio/render fixtures and checkpoint Stage C separately; verify latest source before changing status.
 
-# |---|---|
+| Milestone | Exit criteria |
+|---|---|
+| Phase 0 D | Validated unseen-topic storyboard, reusable components and actual render without topic-specific code; occurrence-aware anchor fixtures |
+| Phase 0 E | Full 60/90-second multi-scene videos, complete audio chunks, captions, resolved spec, quality report and artifact manifest |
+| Phase 0 F | Diverse topics, scene reuse, interruption recovery, measured resources, timing tolerances and compatible alignment runtime feasibility |
+| Documentation | Freeze PRD; reconcile SDD, DBD, API/OpenAPI and requirement traceability; update obsolete preliminary/provider references |
+| Design | Approved MVP Stitch designs and states, then per-feature V1 design approval |
+| Application | Secure dashboard, persistent projects, studio, media, job execution, reviews and Instagram publication/scheduling |
+| Complete V1 | Remaining formats, intelligence, branding, collaboration, YouTube, analytics and Autopilot; release-specific tests |
+| Public rollout | Separate launch approval after security, rights, social permissions, hosting/cost, operational and restore checks |
 
-# | Difficulty finding new topics | AI Content Strategist |
+Documentation and visual exploration can progress while Phase 0 is verified. Do not claim a general-purpose renderer or expose a completed generation feature before D–F pass. Test actual output rather than replacing it with a mock.
 
-# | Repetitive content | Originality Engine |
+### 8.2 Definition of done
 
-# | Inconsistent creator identity | Content DNA |
+MVP acceptance is the successful end-to-end flow in §3, using real persisted data, both English voices, both MVP durations, unseen topics, scene revisions and actual eligible Instagram publication/scheduling. Test private access, stale edits, quality checks, approved-versus-unapproved export, approval invalidation, cancellation/revocation, duplicate requests, quota exhaustion, interrupted workers and uncertain remote effects. If Instagram or reliable scheduling is blocked, label the deliverable creation preview. Complete V1 requires all applicable FR/AT and NFR checks, including English/Hindi × both ratios × three durations with appropriate voice fixtures. Use unit, integration, API contract, E2E, media, visual, concurrency, security, failure and recovery tests. Record real evidence, build/environment and artifact identity; no acceptance test is considered passed just because documented.
 
-# | Time-consuming content planning | AI Content Series |
+### 8.3 Document authority and change control
 
-# | Generic AI-generated videos | Narration-driven editorial animations |
+This PRD defines product scope, behavior, policies and acceptance. SDD defines architecture and execution; DBD defines fields, relationships, indexes and transactions; API/OpenAPI defines transport contracts; approved Stitch/DESIGN.md defines presentation. Maintain FR-01–25 traceability across those documents and tests. Resolve Codex P0/P1 engineering findings in their owning specifications before relevant contract freeze; no companion may silently add or remove features. Changes to scope, cost, or product policy require recorded owner approval. Do not commit/push or change source as part of PRD revision.
 
-# | Complicated editing software | Conversational video editing |
+**Source and review note:** V2.1 is the current repository PRD. It preserves FR-01–25, AT-01–25 and NFR-01–15. SDD V5.0 and the database/API companions describe the engineering contracts. Product sign-off and implementation evidence follow the gates in §8.
 
-# | Inaccurate educational content | Research and factual claim review |
+## 9. Explicit non-goals
 
-# | Inconsistent publishing | Content calendar and automation |
+No cinematic generative video, AI avatars, voice cloning, paid image generation, billing/subscriptions/customer credits, videos over 90 seconds, TikTok, advanced manual timeline/layer editor, real-time collaborative editing, custom model training or mandatory GPU infrastructure. No default public media sharing or intentional duplicate-post bypass. No automatic paid fallback, unapproved vendor migration, microservices/Kubernetes or additional database/queue infrastructure without a justified separate decision. Advanced motion is original reusable component development, not a clone of Jitter or a required subscription.
 
-# | Limited understanding of performance | AI-powered analytics and recommendations |
+---
 
-# 
-
-# The product's competitive advantage is the integration of these capabilities into a simple, consistent workflow.
-
-# 
-
-# \# 6. Product Specifications
-
-# 
-
-# | Requirement | MVP | Complete V1 |
-
-# |---|---|---|
-
-# | Account access | Approved internal users | Public registration and private workspaces |
-
-# | Video category | Educational explainers | Educational and business explainers |
-
-# | Narration language | Indian English | English and Hindi |
-
-# | Voice selection | At least one male and one female voice | Multiple supported voices |
-
-# | Video duration | 60 and 90 seconds | 30, 60 and 90 seconds |
-
-# | Aspect ratio | Vertical 9:16 | Vertical 9:16 and landscape 16:9 |
-
-# | Resolution | 1080 × 1920 | 1080p in both formats |
-
-# | Export | MP4 | MP4 |
-
-# | Video encoding | H.264 | H.264 |
-
-# | Audio encoding | AAC | AAC |
-
-# | Frame rate | 30 FPS | 30 FPS |
-
-# | Visual direction | Minimal editorial motion graphics | Same design system with customizable themes |
-
-# | Creation | Individual video | Individual videos and content series |
-
-# | Publishing | Instagram | Instagram and YouTube |
-
-# | Approval | Manual | Manual and Autopilot |
-
-# | Collaboration | Approved internal access | Role-based team workspaces |
-
-# | Rendering | Local | Local or approved hosted rendering |
-
-# | Development budget | Free-first | Approval before expenses |
-
-# 
-
-# \# 7. Core User Experience
-
-# 
-
-# OpenFlow provides two primary creation paths.
-
-# 
-
-# \## 7.1 Create a Video
-
-# 
-
-# \*\*Idea → Review Storyboard → Generate Video → Publish\*\*
-
-# 
-
-# \### Step 1 — Idea
-
-# 
-
-# The user enters the Create Video page.
-
-# 
-
-# The primary input asks:
-
-# 
-
-# \*\*What do you want to explain?\*\*
-
-# 
-
-# The user can:
-
-# 
-
-# \- Enter a topic.
-
-# \- Describe a video idea.
-
-# \- Paste existing notes.
-
-# \- Ask AI to suggest ideas.
-
-# \- Brainstorm conversationally.
-
-# 
-
-# Example:
-
-# 
-
-# "Explain how solar panels generate electricity to someone who has never studied physics."
-
-# 
-
-# The user selects:
-
-# 
-
-# \- Video duration.
-
-# \- Narration language.
-
-# \- Narration voice.
-
-# \- Visual theme.
-
-# \- Aspect ratio, where supported.
-
-# 
-
-# Audience and tone are optional preferences.
-
-# 
-
-# The user can listen to a sample of the selected narrator before proceeding.
-
-# 
-
-# \*\*Primary action:\*\* Create Storyboard.
-
-# 
-
-# \### Step 2 — Review Storyboard
-
-# 
-
-# OpenFlow generates the script and storyboard together.
-
-# 
-
-# There is no separate mandatory scriptwriting stage.
-
-# 
-
-# Each scene card displays:
-
-# 
-
-# \- Scene number.
-
-# \- Narration text.
-
-# \- Approximate scene duration.
-
-# \- Representative visual preview.
-
-# \- On-screen text.
-
-# \- Planned animation.
-
-# \- Supporting sources, when applicable.
-
-# 
-
-# Example scene:
-
-# 
-
-# | Element | Content |
-
-# |---|---|
-
-# | Narration | Sunlight transfers energy to electrons inside solar cells. |
-
-# | Visual | A simplified solar panel and sunlight illustration. |
-
-# | Animation | Sunlight arrows move toward the panel, followed by electron movement. |
-
-# | Timing | Electron movement begins when the corresponding narration is spoken. |
-
-# 
-
-# Users can:
-
-# 
-
-# \- Edit narration directly.
-
-# \- Request alternative visual explanations.
-
-# \- Reorder scenes.
-
-# \- Regenerate individual scenes.
-
-# \- Revise the complete storyboard conversationally.
-
-# 
-
-# Example instruction:
-
-# 
-
-# "Make scene two easier for a ten-year-old to understand."
-
-# 
-
-# Primary actions:
-
-# 
-
-# \- Revise Storyboard.
-
-# \- Approve and Generate Video.
-
-# 
-
-# The storyboard preview must clearly represent the planned scene rather than a completed animation.
-
-# 
-
-# \### Step 3 — Generate Video
-
-# 
-
-# After approval, OpenFlow automatically:
-
-# 
-
-# 1\. Prepares relevant visual assets.
-
-# 2\. Generates AI narration.
-
-# 3\. Retrieves speech timing information.
-
-# 4\. Maps animation events to the narration.
-
-# 5\. Generates synchronized captions.
-
-# 6\. Applies editorial styling.
-
-# 7\. Renders animated scenes.
-
-# 8\. Adds transitions and optional music.
-
-# 9\. Assembles the final MP4.
-
-# 10\. Performs quality checks.
-
-# 
-
-# The user sees a single progress screen with understandable production stages.
-
-# 
-
-# Example statuses:
-
-# 
-
-# \- Preparing scenes.
-
-# \- Generating narration.
-
-# \- Synchronizing animations.
-
-# \- Rendering video.
-
-# \- Checking quality.
-
-# \- Video ready.
-
-# 
-
-# Once complete, the user can preview the full video.
-
-# 
-
-# Users can request changes using instructions such as:
-
-# 
-
-# \- Slow down scene two.
-
-# \- Replace the diagram in scene three.
-
-# \- Change the narrator to a female voice.
-
-# \- Make the captions larger.
-
-# \- Shorten the introduction.
-
-# 
-
-# The system preserves unaffected assets wherever possible.
-
-# 
-
-# \### Step 4 — Publish
-
-# 
-
-# After reviewing the generated video, the user can:
-
-# 
-
-# \- Download the MP4.
-
-# \- Approve the final version.
-
-# \- Connect an eligible social account.
-
-# \- Publish immediately.
-
-# \- Schedule publication.
-
-# \- Review and edit AI-generated publishing metadata.
-
-# 
-
-# Only the approved final version may be published in Manual Approval Mode.
-
-# 
-
-# Changing the video after approval invalidates that approval.
-
-# 
-
-# \## 7.2 Create a Series
-
-# 
-
-# \*\*Content Strategy → Content Plan → Batch Creation → Review or Validate → Schedule → Publish\*\*
-
-# 
-
-# The user provides:
-
-# 
-
-# \- Content niche.
-
-# \- Target audience.
-
-# \- Content objective.
-
-# \- Planning period.
-
-# \- Publishing frequency.
-
-# \- Preferred language.
-
-# \- Video preferences.
-
-# \- Destination accounts.
-
-# 
-
-# OpenFlow generates a 7, 15 or 30-day content plan.
-
-# 
-
-# The user can revise topics, approve selected ideas and create individual video projects from the plan.
-
-# 
-
-# The same video production engine is used for single videos and series.
-
-# 
-
-# \# 8. Functional Requirements
-
-# 
-
-# \## FR-01 — Authentication and Access Control
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# Use Better Auth for secure authentication and session management.
-
-# 
-
-# Initial access is restricted to approved internal users.
-
-# 
-
-# Requirements:
-
-# 
-
-# \- Secure login and logout.
-
-# \- Invitation or approved-account access.
-
-# \- Protected dashboard routes.
-
-# \- Session management.
-
-# \- Private project access.
-
-# \- Account deactivation.
-
-# 
-
-# Public registration is introduced when the product is ready for wider release.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# \- An approved user can sign in and access their dashboard.
-
-# \- An unapproved user cannot access the application.
-
-# \- Users cannot retrieve projects belonging to another unauthorized account or workspace.
-
-# 
-
-# \## FR-02 — Dashboard and Project Library
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# The dashboard provides:
-
-# 
-
-# \- Create Video action.
-
-# \- Recent projects.
-
-# \- Draft videos.
-
-# \- Completed videos.
-
-# \- Generation progress.
-
-# \- Upcoming scheduled posts.
-
-# \- Connected Instagram account status.
-
-# 
-
-# The project library supports opening, searching, filtering, duplicating, archiving and deleting projects.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# \- Users can create a new project.
-
-# \- Draft changes are saved automatically.
-
-# \- Closing and reopening the application restores saved work.
-
-# \- Completed videos remain accessible from the project library.
-
-# 
-
-# \## FR-03 — AI Content Strategist
-
-# 
-
-# \*\*Release:\*\* Basic brainstorming in MVP; full strategist in V1.
-
-# 
-
-# Provide a conversational AI assistant that helps users decide what to create.
-
-# 
-
-# Capabilities:
-
-# 
-
-# \- Topic brainstorming.
-
-# \- Relevant educational ideas.
-
-# \- Hook suggestions.
-
-# \- Audience-specific explanations.
-
-# \- Alternative storytelling angles.
-
-# \- Content strategy development.
-
-# \- Research-assisted recommendations.
-
-# \- Performance-informed suggestions.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A user who does not have a video idea can brainstorm with AI, select a suggested topic and proceed directly to storyboard generation.
-
-# 
-
-# \## FR-04 — Content DNA
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Content DNA stores the creator's identity and preferences.
-
-# 
-
-# Information includes:
-
-# 
-
-# \- Content niche.
-
-# \- Target audience.
-
-# \- Content objectives.
-
-# \- Language.
-
-# \- Preferred narrator.
-
-# \- Tone.
-
-# \- Visual preferences.
-
-# \- Brand colors and fonts.
-
-# \- Preferred duration.
-
-# \- Publishing frequency.
-
-# \- Previous topics and scripts.
-
-# \- Approved and rejected ideas.
-
-# \- Relevant performance insights.
-
-# 
-
-# Users can inspect, edit, reset and delete stored preferences.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# Changes to Content DNA influence subsequent content suggestions, storyboards and video defaults.
-
-# 
-
-# \## FR-05 — AI Content Series
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Support 7, 15 and 30-day content plans.
-
-# 
-
-# Each plan contains:
-
-# 
-
-# \- Series title.
-
-# \- Objective.
-
-# \- Content themes.
-
-# \- Individual topics.
-
-# \- Opening hooks.
-
-# \- Short descriptions.
-
-# \- Recommended video durations.
-
-# \- Proposed publishing dates.
-
-# \- Production status.
-
-# 
-
-# Users can edit individual topics, regenerate selected ideas and approve videos for batch production.
-
-# 
-
-# Planning a series must not automatically trigger all video generation jobs unless authorized.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A user can generate a seven-day plan, replace one topic, approve selected ideas and create the corresponding video projects without re-entering their preferences.
-
-# 
-
-# \## FR-06 — Originality Engine
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Reduce repetitive content by comparing new ideas with the creator's historical content.
-
-# 
-
-# Capabilities:
-
-# 
-
-# \- Similar-topic detection.
-
-# \- Semantic script comparison.
-
-# \- Repeated hook detection.
-
-# \- Visual asset reuse detection.
-
-# \- Alternative angle suggestions.
-
-# 
-
-# Use Gemini embeddings and stored content history.
-
-# 
-
-# Users can intentionally reuse approved themes.
-
-# 
-
-# OpenFlow does not guarantee worldwide originality or comprehensive plagiarism detection.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A substantially similar historical topic triggers a warning and relevant alternative suggestions.
-
-# 
-
-# \## FR-07 — Research and Fact-Checking
-
-# 
-
-# \*\*Release:\*\* Basic research in MVP; expanded validation in V1.
-
-# 
-
-# Use Tavily and Gemini to retrieve relevant sources and support educational claims.
-
-# 
-
-# Requirements:
-
-# 
-
-# \- Retrieve relevant references.
-
-# \- Identify important factual claims.
-
-# \- Associate claims with supporting sources.
-
-# \- Flag unsupported or conflicting information.
-
-# \- Suggest corrections.
-
-# \- Display accessible source links.
-
-# 
-
-# Retrieved web content must be treated as untrusted input.
-
-# 
-
-# AI must not invent references and label them verified.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A factual educational storyboard provides relevant source links or clearly identifies claims that require verification.
-
-# 
-
-# \## FR-08 — Unified Script and Storyboard
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# Gemini generates the narration and storyboard as one structured output.
-
-# 
-
-# The storyboard contains:
-
-# 
-
-# \- Project title.
-
-# \- Target language.
-
-# \- Duration.
-
-# \- Aspect ratio.
-
-# \- Visual theme.
-
-# \- Ordered scenes.
-
-# \- Narration per scene.
-
-# \- Planned visuals.
-
-# \- Animation events.
-
-# \- On-screen text.
-
-# \- Caption settings.
-
-# \- Supporting sources.
-
-# 
-
-# The storyboard must pass schema validation before generation.
-
-# 
-
-# Users can revise the complete storyboard or individual scenes.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A user can enter a previously unseen topic and receive an editable, validated storyboard without manually writing the complete script.
-
-# 
-
-# \## FR-09 — Motion-Graphics Video Engine
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# Remotion is the core animation and rendering engine.
-
-# 
-
-# The initial animation vocabulary includes:
-
-# 
-
-# | Component | Purpose |
-
-# |---|---|
-
-# | Kinetic typography | Emphasize important words and numbers |
-
-# | Shapes and icons | Represent concepts and objects |
-
-# | Process flows | Explain sequential processes |
-
-# | Comparisons | Compare two concepts |
-
-# | Timelines | Explain chronological events |
-
-# | Charts | Visualize numerical information |
-
-# | Diagrams | Explain physical or scientific relationships |
-
-# | Arrows | Demonstrate movement and connections |
-
-# | Label reveals | Introduce diagram components |
-
-# | Object highlights | Direct attention |
-
-# | Image reveals | Introduce relevant visual assets |
-
-# | Transitions | Connect scenes smoothly |
-
-# 
-
-# Gemini selects and configures supported components through validated scene definitions.
-
-# 
-
-# Remotion interprets these definitions and renders animations.
-
-# 
-
-# The engine must not execute arbitrary AI-generated code.
-
-# 
-
-# Unsupported visual requests must produce controlled fallbacks or require review.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# OpenFlow generates complete multi-scene educational videos using meaningful animated visual elements rather than simply displaying text over unrelated footage.
-
-# 
-
-# \## FR-10 — Narration-Driven Animation
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# Synchronization is a mandatory product requirement.
-
-# 
-
-# Visual events must correspond to the relevant spoken words, phrases or sentences.
-
-# 
-
-# Examples:
-
-# 
-
-# \- An arrow appears when narration describes a connection.
-
-# \- A diagram reveals components as they are explained.
-
-# \- A chart animates when its values are discussed.
-
-# \- An object is highlighted when the narrator mentions it.
-
-# 
-
-# Animation timings are calculated using actual narration timestamps.
-
-# 
-
-# Changing narration must recalculate affected timings.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# In a completed test video, the primary visual events occur within their corresponding narration segments and communicate the explanation.
-
-# 
-
-# \## FR-11 — AI Narration and Voice Selection
-
-# 
-
-# \*\*Release:\*\* MVP; Hindi and expanded voices in V1.
-
-# 
-
-# The initial voice selection must include:
-
-# 
-
-# \- At least one Indian English male narrator.
-
-# \- At least one Indian English female narrator.
-
-# 
-
-# Users can preview voices before selecting one.
-
-# 
-
-# Narration should sound natural, clear and suitable for educational storytelling.
-
-# 
-
-# The narration provider must support suitable word-level or phrase-level timing.
-
-# 
-
-# Initial candidates:
-
-# 
-
-# \- Azure Neural Text-to-Speech.
-
-# \- ElevenLabs Multilingual v2.
-
-# \- ElevenLabs v3.
-
-# 
-
-# The primary provider will be selected after comparing identical narration samples.
-
-# 
-
-# Hindi male and female voice options are introduced as part of complete V1, subject to suitable provider availability.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# \- Users can preview and select an Indian English narrator.
-
-# \- The selected voice is used consistently across the video.
-
-# \- Narration is intelligible and synchronized with visual events.
-
-# \- Changing the narrator produces a correctly updated audio and timing track.
-
-# 
-
-# \## FR-12 — Captions, Music and Audio
-
-# 
-
-# \*\*Release:\*\* Synchronized captions in MVP; expanded customization in V1.
-
-# 
-
-# Requirements:
-
-# 
-
-# \- Automatic captions derived from narration.
-
-# \- Caption synchronization.
-
-# \- Readable text size.
-
-# \- Dedicated caption-safe area.
-
-# \- Appropriate line wrapping.
-
-# \- Optional background music.
-
-# \- Audio level balancing.
-
-# \- Caption style customization.
-
-# 
-
-# Music must not overpower the narration.
-
-# 
-
-# All audio assets require appropriate usage rights.
-
-# 
-
-# Hindi captions must support correct Devanagari rendering in V1.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# Captions correspond to the spoken narration, remain within the video boundaries and do not overlap important visual elements.
-
-# 
-
-# \## FR-13 — Branding and Media Assets
-
-# 
-
-# \*\*Release:\*\* Basic editorial themes in MVP; complete branding in V1.
-
-# 
-
-# Users can configure:
-
-# 
-
-# \- Accent colors.
-
-# \- Logo.
-
-# \- Fonts.
-
-# \- Caption appearance.
-
-# \- Default voice.
-
-# \- Introduction and ending preferences.
-
-# 
-
-# Supported asset sources:
-
-# 
-
-# \- Programmatic SVG illustrations.
-
-# \- Lucide icons.
-
-# \- Remotion components.
-
-# \- Pexels stock media.
-
-# \- User-uploaded images, footage and audio.
-
-# 
-
-# The application validates uploads and respects applicable asset licenses.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# Saved branding is applied consistently across generated scenes and can be overridden for individual projects.
-
-# 
-
-# \## FR-14 — Conversational Editing
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# Users can revise storyboard and video content using natural-language instructions.
-
-# 
-
-# Gemini converts these requests into validated project changes.
-
-# 
-
-# Supported revisions include:
-
-# 
-
-# \- Narration changes.
-
-# \- Scene replacement.
-
-# \- Animation timing adjustments.
-
-# \- Voice changes.
-
-# \- Caption changes.
-
-# \- Visual styling.
-
-# \- Scene duration adjustments.
-
-# 
-
-# The application preserves unaffected assets and recalculates dependent timings.
-
-# 
-
-# A complex timeline editor is not required.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A user can request a change to scene two, regenerate the affected content and preview the revised video without unnecessarily regenerating all other scene assets.
-
-# 
-
-# \## FR-15 — Video Quality Reviewer
-
-# 
-
-# \*\*Release:\*\* Technical validation in MVP; expanded AI review in V1.
-
-# 
-
-# The quality reviewer checks:
-
-# 
-
-# \- Missing audio.
-
-# \- Missing visual assets.
-
-# \- Caption clipping.
-
-# \- Text and object overlap.
-
-# \- Layout boundaries.
-
-# \- Narration synchronization.
-
-# \- Video duration.
-
-# \- Audio levels.
-
-# \- Visual consistency.
-
-# \- Factual concerns.
-
-# \- Publishing compatibility.
-
-# 
-
-# Use deterministic validation for measurable errors and Gemini for qualitative assessments.
-
-# 
-
-# Critical technical errors must block publishing.
-
-# 
-
-# AI assessments must not be represented as guarantees of accuracy or virality.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# Deliberately introduced technical problems are detected and displayed with actionable information.
-
-# 
-
-# \## FR-16 — Video Preview and Export
-
-# 
-
-# \*\*Release:\*\* Vertical MVP; both formats in V1.
-
-# 
-
-# The user can preview completed videos and download MP4 files.
-
-# 
-
-# MVP output:
-
-# 
-
-# \- Vertical 1080 × 1920.
-
-# \- 60 or 90-second duration targets.
-
-# \- H.264 video.
-
-# \- AAC audio.
-
-# \- 30 FPS.
-
-# 
-
-# Complete V1 adds:
-
-# 
-
-# \- 30-second duration.
-
-# \- Landscape 1920 × 1080.
-
-# 
-
-# Layouts adapt to aspect ratio rather than stretching or cropping the original composition.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A completed video plays correctly with synchronized narration, animation and captions and can be downloaded as a valid MP4 file.
-
-# 
-
-# \## FR-17 — Instagram Integration
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# Use official Meta APIs to connect eligible Instagram professional accounts.
-
-# 
-
-# Capabilities:
-
-# 
-
-# \- Authorize an account.
-
-# \- Display connected account details.
-
-# \- Publish supported Reels.
-
-# \- Schedule publication.
-
-# \- Generate editable captions and hashtags.
-
-# \- Retrieve publication status.
-
-# \- Disconnect accounts.
-
-# 
-
-# Access tokens must be protected.
-
-# 
-
-# Expired permissions and publishing failures must be reported clearly.
-
-# 
-
-# Public integration availability remains subject to applicable Meta permissions and app review.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# An authorized internal user can connect an eligible Instagram account and successfully publish or schedule an approved video.
-
-# 
-
-# \## FR-18 — YouTube Integration
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Use official YouTube Data and Analytics APIs.
-
-# 
-
-# Capabilities:
-
-# 
-
-# \- Connect a YouTube channel.
-
-# \- Upload vertical and landscape videos.
-
-# \- Generate editable titles and descriptions.
-
-# \- Configure supported privacy settings.
-
-# \- Schedule publication.
-
-# \- Retrieve supported analytics.
-
-# \- Disconnect channels.
-
-# 
-
-# Shorts classification depends on YouTube's applicable requirements.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# An authorized user can upload or schedule an approved video to the selected YouTube channel.
-
-# 
-
-# \## FR-19 — Content Calendar and Scheduling
-
-# 
-
-# \*\*Release:\*\* Instagram scheduling in MVP; complete calendar in V1.
-
-# 
-
-# Display:
-
-# 
-
-# \- Planned content.
-
-# \- Drafts.
-
-# \- Generating videos.
-
-# \- Videos awaiting approval.
-
-# \- Scheduled posts.
-
-# \- Published posts.
-
-# \- Failed posts.
-
-# 
-
-# Users can schedule, reschedule or cancel pending posts.
-
-# 
-
-# Schedules respect the selected time zone.
-
-# 
-
-# Each scheduled post references a specific immutable video version.
-
-# 
-
-# Retries must not create duplicate publications.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A user can select a future publishing time, reschedule or cancel the post, and inspect its final publication status.
-
-# 
-
-# \## FR-20 — Manual Approval Mode
-
-# 
-
-# \*\*Release:\*\* MVP
-
-# 
-
-# Manual Approval is the default mode.
-
-# 
-
-# Workflow:
-
-# 
-
-# Idea → Storyboard Approval → Video Generation → Final Approval → Publish.
-
-# 
-
-# Requirements:
-
-# 
-
-# \- Explicit storyboard approval before generation.
-
-# \- Explicit final video approval before publishing.
-
-# \- Version-specific approvals.
-
-# \- Approval invalidation after material revisions.
-
-# \- Authorized publishing permissions.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# An unapproved video, or a video modified after approval, cannot be published through Manual Approval Mode.
-
-# 
-
-# \## FR-21 — Autopilot Mode
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Autopilot enables recurring content production without routine manual approval.
-
-# 
-
-# The user configures:
-
-# 
-
-# \- Content niche.
-
-# \- Allowed and excluded topics.
-
-# \- Audience.
-
-# \- Language and narrator.
-
-# \- Visual theme.
-
-# \- Video duration and aspect ratio.
-
-# \- Publishing frequency.
-
-# \- Publishing time window.
-
-# \- Destination accounts.
-
-# \- Maximum workload.
-
-# \- Budget restrictions.
-
-# 
-
-# Workflow:
-
-# 
-
-# Research → Plan → Generate → Validate → Schedule → Publish → Analyze.
-
-# 
-
-# Autopilot holds content when:
-
-# 
-
-# \- Critical quality checks fail.
-
-# \- Important factual concerns remain unresolved.
-
-# \- Required permissions are unavailable.
-
-# \- Content violates configured restrictions.
-
-# \- Provider quotas are exhausted.
-
-# \- Publishing eligibility cannot be established.
-
-# \- An operation requires unapproved spending.
-
-# 
-
-# Autopilot requires explicit activation and must support pause, resume and disable actions.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# A configured workflow can automatically generate and publish eligible content within its defined restrictions while withholding blocked content.
-
-# 
-
-# \## FR-22 — Team Collaboration
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Support shared workspaces with role-based access.
-
-# 
-
-# | Role | Permissions |
-
-# |---|---|
-
-# | Owner | Full workspace control and expense authorization |
-
-# | Admin | Manage members, projects and workspace settings |
-
-# | Editor | Create and revise content |
-
-# | Reviewer | Review and approve content |
-
-# | Viewer | Read-only access |
-
-# 
-
-# Team features:
-
-# 
-
-# \- Member invitations.
-
-# \- Shared projects.
-
-# \- Shared Content DNA and branding.
-
-# \- Comments and feedback.
-
-# \- Approval workflows.
-
-# \- Activity history.
-
-# 
-
-# Publishing permissions must be explicitly enforced.
-
-# 
-
-# Real-time simultaneous editing is excluded.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# Team members can collaborate on authorized projects without gaining access to restricted administrative or publishing actions.
-
-# 
-
-# \## FR-23 — Social Media Analytics
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Retrieve available performance metrics from Instagram and YouTube.
-
-# 
-
-# Metrics may include:
-
-# 
-
-# \- Views.
-
-# \- Reach.
-
-# \- Likes.
-
-# \- Comments.
-
-# \- Shares.
-
-# \- Saves.
-
-# \- Watch time.
-
-# \- Audience retention.
-
-# \- Engagement.
-
-# \- Follower and subscriber growth.
-
-# 
-
-# Provide date-range filtering and comparisons across videos, topics, series and platforms.
-
-# 
-
-# Unavailable metrics must be marked unavailable rather than zero.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# Retrieved analytics are associated with the correct published video, platform and synchronization timestamp.
-
-# 
-
-# \## FR-24 — AI Performance Intelligence
-
-# 
-
-# \*\*Release:\*\* V1
-
-# 
-
-# Gemini analyzes available historical performance to recommend:
-
-# 
-
-# \- Stronger-performing content themes.
-
-# \- New topics.
-
-# \- Alternative hooks.
-
-# \- Video duration adjustments.
-
-# \- Publishing strategy improvements.
-
-# \- Future content plans.
-
-# 
-
-# Recommendations must account for incomplete data and limited sample sizes.
-
-# 
-
-# OpenFlow must not guarantee audience growth or infer causation from limited performance data.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# Given historical performance data, the system provides understandable recommendations grounded in that data.
-
-# 
-
-# \## FR-25 — Reliability, Version History and Budget Protection
-
-# 
-
-# \*\*Release:\*\* MVP foundation; expanded V1 safeguards.
-
-# 
-
-# Requirements:
-
-# 
-
-# \- Autosave.
-
-# \- Recoverable storyboard versions.
-
-# \- Scene-level asset caching.
-
-# \- Generation progress.
-
-# \- Failed-stage retries.
-
-# \- Pending job cancellation.
-
-# \- Recovery after interrupted processing.
-
-# \- Provider quota tracking.
-
-# \- Workload limits.
-
-# \- Prevention of unauthorized paid operations.
-
-# 
-
-# A failed operation must not unnecessarily repeat successful external API calls.
-
-# 
-
-# Completed or scheduled video versions must not be overwritten by subsequent revisions.
-
-# 
-
-# \*\*Acceptance criteria:\*\*
-
-# 
-
-# \- Users can recover saved work after interruption.
-
-# \- A failed production job can resume from a successful stage.
-
-# \- Exhausted API allowances result in a clear blocked or paused state.
-
-# \- No paid operation is intentionally initiated without approval.
-
-# 
-
-# \# 9. Video Visual Design System
-
-# 
-
-# \## 9.1 Primary Visual Direction
-
-# 
-
-# Minimal editorial motion graphics.
-
-# 
-
-# Videos should feel professionally designed, educational and visually engaging without excessive decoration.
-
-# 
-
-# OpenFlow will initially develop one high-quality design system with customizable accent colors.
-
-# 
-
-# \## 9.2 Visual Principles
-
-# 
-
-# \- White, off-white or light neutral backgrounds.
-
-# \- Dark, readable text.
-
-# \- Restrained accent colors.
-
-# \- Consistent icons.
-
-# \- Simple vector illustrations.
-
-# \- Generous spacing.
-
-# \- One main idea per scene.
-
-# \- Clear visual hierarchy.
-
-# \- Short on-screen text.
-
-# \- Separate caption area.
-
-# \- Smooth and purposeful motion.
-
-# 
-
-# \## 9.3 Typography
-
-# 
-
-# \- English: Inter.
-
-# \- Hindi: Noto Sans Devanagari.
-
-# 
-
-# Fonts must load reliably during rendering.
-
-# 
-
-# \## 9.4 Animation Principles
-
-# 
-
-# \- Every important movement should serve an explanatory purpose.
-
-# \- Diagrams should reveal components progressively.
-
-# \- Arrows should communicate relationships or movement.
-
-# \- Highlights should direct attention to narrated concepts.
-
-# \- Transitions should be clean and consistent.
-
-# \- Animations must not reduce text readability.
-
-# 
-
-# \## 9.5 Scene Composition
-
-# 
-
-# Each scene should generally contain:
-
-# 
-
-# 1\. A short headline or important concept, where needed.
-
-# 2\. One primary visual composition.
-
-# 3\. Supporting labels or explanatory elements.
-
-# 4\. A dedicated caption-safe area.
-
-# 
-
-# Layouts must prevent unintended overlapping, clipping and excessive visual density.
-
-# 
-
-# \## 9.6 Output Quality Standard
-
-# 
-
-# The finished video should resemble a professionally designed educational motion-graphics explainer.
-
-# 
-
-# The following do not satisfy the intended quality standard:
-
-# 
-
-# \- Static slides with narration and no meaningful animation.
-
-# \- Random stock footage unrelated to the explanation.
-
-# \- Excessive on-screen text.
-
-# \- Generic templates that do not communicate the topic.
-
-# \- Abrupt or distracting animation.
-
-# \- Poorly synchronized captions.
-
-# \- Overlapping or clipped visual elements.
-
-# 
-
-# \# 10. AI Tools and APIs
-
-# 
-
-# The selected starting tools prioritize output quality, free experimentation and minimal integration complexity.
-
-# 
-
-# | Requirement | Selected tool | Purpose |
-
-# |---|---|---|
-
-# | Primary AI | Google Gemini Flash | Planning, scripts, storyboards and editing |
-
-# | Starting model candidate | Gemini 3.8 Flash | Subject to API availability verification |
-
-# | Research | Tavily | Source retrieval |
-
-# | Originality | Gemini Embeddings | Semantic similarity |
-
-# | Primary narration candidate | Azure Neural TTS | Natural speech and timing information |
-
-# | Narration comparison | ElevenLabs v2/v3 | Evaluate voice quality |
-
-# | Animation | Remotion | Programmatic motion graphics |
-
-# | Illustrations | SVG | Vector diagrams |
-
-# | Icons | Lucide | Consistent iconography |
-
-# | Stock media | Pexels | Relevant photos and footage |
-
-# | Media processing | FFmpeg | Audio and video processing |
-
-# | Quality review | Gemini and custom validators | AI-assisted and technical checks |
-
-# 
-
-# \## 10.1 AI Model Policy
-
-# 
-
-# Use one primary LLM provider initially.
-
-# 
-
-# The proposed starting Gemini model is `gemini-3.8-flash`, subject to confirmation through current official documentation and actual API access.
-
-# 
-
-# Do not add unnecessary competing AI providers.
-
-# 
-
-# \## 10.2 Voice Provider Policy
-
-# 
-
-# Compare Azure Speech and ElevenLabs using identical samples.
-
-# 
-
-# The comparison must include Indian English male and female voices and, before complete V1, Hindi voices.
-
-# 
-
-# Evaluation criteria:
-
-# 
-
-# \- Naturalness.
-
-# \- Pronunciation.
-
-# \- Narration consistency.
-
-# \- Timing accuracy.
-
-# \- Free API allowance.
-
-# \- Account requirements.
-
-# \- Applicable commercial usage rights.
-
-# 
-
-# Azure is the preferred free-first candidate.
-
-# 
-
-# ElevenLabs is a quality benchmark and possible future provider.
-
-# 
-
-# Free ElevenLabs output must remain within permitted usage conditions.
-
-# 
-
-# If a provider requires unwanted payment verification, pause and evaluate alternatives.
-
-# 
-
-# \## 10.3 Free-First Approach
-
-# 
-
-# V1 does not require paid cinematic video or image-generation APIs.
-
-# 
-
-# Professional visual output will primarily come from OpenFlow's own animation engine, reusable design components and appropriate stock assets.
-
-# 
-
-# \# 11. Application Technology Stack
-
-# 
-
-# | Component | Technology |
-
-# |---|---|
-
-# | Application | Next.js |
-
-# | Language | TypeScript |
-
-# | Backend runtime | Node.js |
-
-# | UI styling | Tailwind CSS |
-
-# | UI components | shadcn/ui |
-
-# | Authentication | Better Auth |
-
-# | Database | MongoDB Atlas |
-
-# | Validation | Zod |
-
-# | Background workflows | Inngest |
-
-# | Persistent media storage | Backblaze B2 |
-
-# | Temporary files | Local filesystem |
-
-# | Video rendering | Remotion |
-
-# | Media processing | FFmpeg |
-
-# | Website hosting | Vercel |
-
-# | Initial rendering | Local computer |
-
-# | Future hosted rendering | Vercel Sandbox or approved worker |
-
-# | Version control | Git and GitHub |
-
-# | Instagram | Official Meta APIs |
-
-# | YouTube | Official YouTube APIs |
-
-# 
-
-# Cloudflare R2, Redis and BullMQ are not part of the selected initial stack.
-
-# 
-
-# \# 12. System Architecture
-
-# 
-
-# Use a modular monolith with an appropriate execution environment for long-running rendering tasks.
-
-# 
-
-# \## 12.1 Application Modules
-
-# 
-
-# \- Authentication and workspace management.
-
-# \- Dashboard and project library.
-
-# \- AI orchestration.
-
-# \- Content intelligence.
-
-# \- Research and originality.
-
-# \- Storyboard engine.
-
-# \- Media asset management.
-
-# \- Narration and synchronization.
-
-# \- Animation and rendering.
-
-# \- Quality validation.
-
-# \- Background workflows.
-
-# \- Publishing and scheduling.
-
-# \- Analytics.
-
-# 
-
-# External providers should be accessed through simple replaceable interfaces.
-
-# 
-
-# Do not introduce unnecessary microservices.
-
-# 
-
-# \## 12.2 Video Production Pipeline
-
-# 
-
-# 1\. Accept the user brief.
-
-# 2\. Retrieve relevant creator preferences.
-
-# 3\. Research the topic when required.
-
-# 4\. Check for content repetition when supported.
-
-# 5\. Generate the script and storyboard.
-
-# 6\. Validate storyboard data.
-
-# 7\. Obtain storyboard approval.
-
-# 8\. Prepare visual assets.
-
-# 9\. Generate narration.
-
-# 10\. Obtain narration timestamps.
-
-# 11\. Synchronize animation events.
-
-# 12\. Generate captions.
-
-# 13\. Apply visual design rules.
-
-# 14\. Render scenes with Remotion.
-
-# 15\. Process and encode media.
-
-# 16\. Perform quality checks.
-
-# 17\. Store the completed MP4.
-
-# 18\. Present the video for review.
-
-# 19\. Obtain final approval or authorized Autopilot validation.
-
-# 20\. Publish or schedule.
-
-# 21\. Retrieve available analytics.
-
-# 
-
-# Successful intermediate stages should remain reusable.
-
-# 
-
-# \## 12.3 Background Processing
-
-# 
-
-# Inngest manages:
-
-# 
-
-# \- Durable AI generation workflows.
-
-# \- Production stage orchestration.
-
-# \- Retries.
-
-# \- Batch video generation.
-
-# \- Scheduled publishing.
-
-# \- Autopilot.
-
-# \- Analytics synchronization.
-
-# 
-
-# Inngest does not replace the compute environment required for rendering.
-
-# 
-
-# Long-running rendering must not block ordinary web requests.
-
-# 
-
-# \## 12.4 Storage Architecture
-
-# 
-
-# | Data | Storage |
-
-# |---|---|
-
-# | Accounts and workspaces | MongoDB Atlas |
-
-# | Creator preferences | MongoDB Atlas |
-
-# | Projects and storyboards | MongoDB Atlas |
-
-# | Generation status | MongoDB Atlas |
-
-# | Approvals and schedules | MongoDB Atlas |
-
-# | Analytics | MongoDB Atlas |
-
-# | Final MP4 videos | Backblaze B2 |
-
-# | Narration audio | Backblaze B2 |
-
-# | Uploaded media | Backblaze B2 |
-
-# | Logos and thumbnails | Backblaze B2 |
-
-# | Temporary render files | Local filesystem |
-
-# 
-
-# Backblaze B2 shall use private buckets, temporary signed URLs and protected credentials.
-
-# 
-
-# Use an S3-compatible storage adapter to allow future migration.
-
-# 
-
-# Card-free account eligibility, upload limits and signed URL compatibility with Instagram publishing must be tested.
-
-# 
-
-# Local storage remains available before cloud storage is configured.
-
-# 
-
-# \# 13. Application Pages
-
-# 
-
-# \## MVP Pages
-
-# 
-
-# | Page | Purpose |
-
-# |---|---|
-
-# | Login | Approved internal access |
-
-# | Dashboard | Create videos and view recent activity |
-
-# | Create Video | Four-step creation workflow |
-
-# | My Videos | Drafts and completed videos |
-
-# | Calendar | Scheduled Instagram posts |
-
-# | Settings | Voice defaults and connected accounts |
-
-# 
-
-# \## Complete V1 Additional Pages
-
-# 
-
-# | Page | Purpose |
-
-# |---|---|
-
-# | AI Strategist | Conversational brainstorming and planning |
-
-# | Content Series | Multi-video content plans |
-
-# | Analytics | Performance metrics and AI insights |
-
-# | Workspace | Team members and roles |
-
-# | Content DNA | Creator identity and preferences |
-
-# | Autopilot | Automated production settings |
-
-# 
-
-# The interface should remain clean, minimal and approachable.
-
-# 
-
-# Advanced settings should not overwhelm the main creation experience.
-
-# 
-
-# \# 14. Core Data Entities
-
-# 
-
-# | Domain | Entities |
-
-# |---|---|
-
-# | Accounts | User, Workspace, Membership |
-
-# | Creator identity | CreatorProfile, BrandKit |
-
-# | Planning | Conversation, ContentSeries, ContentIdea |
-
-# | Production | Project, StoryboardVersion, Scene |
-
-# | Media | MediaAsset, Narration, VideoVersion |
-
-# | Processing | GenerationJob, QualityReport |
-
-# | Collaboration | Comment, Approval, ActivityLog |
-
-# | Publishing | SocialConnection, ScheduledPost, PublishedPost |
-
-# | Intelligence | AnalyticsSnapshot, AutomationRule |
-
-# | Operational safeguards | ProviderUsage |
-
-# 
-
-# All workspace-owned data must enforce workspace-level authorization.
-
-# 
-
-# Exact database schemas will be defined during technical implementation.
-
-# 
-
-# \# 15. Workflow States and Business Rules
-
-# 
-
-# \## 15.1 Video Project States
-
-# 
-
-# Draft → Storyboard Ready → Generating → Review Required → Approved.
-
-# 
-
-# Additional states:
-
-# 
-
-# Failed, Cancelled, Blocked and Archived.
-
-# 
-
-# \## 15.2 Publishing States
-
-# 
-
-# Not Scheduled → Scheduled → Publishing → Published.
-
-# 
-
-# Additional states:
-
-# 
-
-# Failed, Cancelled and Blocked.
-
-# 
-
-# Production and publishing states remain independent.
-
-# 
-
-# \## 15.3 Business Rules
-
-# 
-
-# 1\. Only approved internal users can access the MVP.
-
-# 2\. Users may access only authorized projects and workspaces.
-
-# 3\. Storyboards must pass schema validation before generation.
-
-# 4\. Manual generation requires storyboard approval.
-
-# 5\. Manual publishing requires final video approval.
-
-# 6\. Approvals apply to specific video versions.
-
-# 7\. Material revisions invalidate previous approval.
-
-# 8\. Scheduled posts reference immutable video versions.
-
-# 9\. Critical quality errors block publishing.
-
-# 10\. Publishing retries must not create duplicate posts.
-
-# 11\. Exhausted API allowances must pause affected workflows.
-
-# 12\. Paid operations require explicit approval.
-
-# 13\. Autopilot must be explicitly enabled.
-
-# 14\. Autopilot cannot exceed configured permissions or workload limits.
-
-# 15\. AI-generated factual references must not be fabricated.
-
-# 16\. Existing successful assets should be reused whenever practical.
-
-# 
-
-# \# 16. Non-Functional Requirements
-
-# 
-
-# \## Security
-
-# 
-
-# \- Secure authentication.
-
-# \- Server-side authorization.
-
-# \- Workspace isolation.
-
-# \- Protected API credentials.
-
-# \- Encrypted social access tokens.
-
-# \- Validated media uploads.
-
-# \- Secure temporary media access.
-
-# \- Input validation and rate limiting.
-
-# \- No arbitrary AI-generated code execution.
-
-# 
-
-# \## Privacy
-
-# 
-
-# \- Explain external AI processing.
-
-# \- Minimize unnecessary personal data shared with providers.
-
-# \- Protect private media and projects.
-
-# \- Support deletion of user and workspace data.
-
-# \- Support Content DNA reset and deletion.
-
-# \- Review provider data-handling policies before public operation.
-
-# 
-
-# \## Reliability
-
-# 
-
-# \- Persist workflow state.
-
-# \- Recover interrupted jobs.
-
-# \- Retry transient failures safely.
-
-# \- Preserve completed assets.
-
-# \- Prevent duplicate publishing.
-
-# \- Display actionable error messages.
-
-# 
-
-# \## Performance
-
-# 
-
-# \- Keep the dashboard responsive.
-
-# \- Execute production asynchronously.
-
-# \- Cache reusable assets.
-
-# \- Avoid unnecessary API calls.
-
-# \- Measure local rendering performance.
-
-# \- Use efficient previews where practical.
-
-# 
-
-# \## Accessibility
-
-# 
-
-# \- Responsive application layouts.
-
-# \- Keyboard-accessible controls.
-
-# \- Readable typography.
-
-# \- Accessible forms and validation.
-
-# \- Correct English and Hindi video text.
-
-# \- Caption readability and appropriate contrast.
-
-# 
-
-# \## Maintainability
-
-# 
-
-# \- Typed interfaces.
-
-# \- Reusable animation components.
-
-# \- Validated storyboard schemas.
-
-# \- Replaceable provider adapters.
-
-# \- Clear module boundaries.
-
-# \- Automated testing.
-
-# \- Documented environment setup.
-
-# 
-
-# \# 17. Development Roadmap
-
-# 
-
-# \## Phase 0 — Technical Proof of Concept
-
-# 
-
-# Validate the actual video production engine.
-
-# 
-
-# Tasks:
-
-# 
-
-# \- Verify Gemini API access.
-
-# \- Compare Indian English male and female narration.
-
-# \- Test Azure Speech and ElevenLabs.
-
-# \- Obtain narration timing information.
-
-# \- Set up Remotion and FFmpeg.
-
-# \- Create initial animation components.
-
-# \- Generate validated structured storyboards.
-
-# \- Produce a complete 60-second educational explainer locally.
-
-# \- Evaluate synchronization, visual quality and rendering performance.
-
-# 
-
-# \*\*Exit requirement:\*\* A previously unseen educational topic can be converted into a genuinely useful animated video with synchronized narration and readable captions.
-
-# 
-
-# \## Phase 1 — Private Application Foundation
-
-# 
-
-# \- Next.js application.
-
-# \- Better Auth.
-
-# \- Approved internal access.
-
-# \- MongoDB Atlas.
-
-# \- Dashboard.
-
-# \- Project library.
-
-# \- Local storage.
-
-# \- Backblaze B2 integration.
-
-# \- Inngest workflow foundation.
-
-# \- Autosave.
-
-# 
-
-# \*\*Exit requirement:\*\* Approved users can sign in, create private projects and retrieve saved work.
-
-# 
-
-# \## Phase 2 — Individual Video Studio
-
-# 
-
-# \- Idea input and brainstorming.
-
-# \- Unified storyboard review.
-
-# \- Indian English voice selection.
-
-# \- Motion-graphics engine.
-
-# \- Narration and captions.
-
-# \- Conversational revisions.
-
-# \- Scene-level regeneration.
-
-# \- Video preview and export.
-
-# \- Basic quality validation.
-
-# 
-
-# \*\*Exit requirement:\*\* Users can independently generate, revise and download 60 and 90-second videos.
-
-# 
-
-# \## Phase 3 — Instagram Publishing
-
-# 
-
-# \- Instagram Connect.
-
-# \- Editable publishing captions.
-
-# \- Manual Approval Mode.
-
-# \- Immediate publishing.
-
-# \- Scheduled publishing.
-
-# \- Publishing status and failure handling.
-
-# 
-
-# \*\*Exit requirement:\*\* An approved internal user can complete the entire MVP workflow from an idea to an approved, published or scheduled Instagram Reel.
-
-# 
-
-# \*\*MVP completion milestone.\*\*
-
-# 
-
-# \## Phase 4 — Content Intelligence and Expanded Creation
-
-# 
-
-# \- English and Hindi narration.
-
-# \- Additional voice options.
-
-# \- 30-second duration.
-
-# \- Landscape output.
-
-# \- Content DNA.
-
-# \- Full AI Content Strategist.
-
-# \- Originality Engine.
-
-# \- Research and fact-checking.
-
-# \- Content Series.
-
-# \- Batch generation.
-
-# \- Brand kit.
-
-# \- Expanded version history.
-
-# 
-
-# \## Phase 5 — YouTube and Collaboration
-
-# 
-
-# \- YouTube Connect.
-
-# \- Multi-platform publishing.
-
-# \- Full content calendar.
-
-# \- Team invitations.
-
-# \- Role-based access.
-
-# \- Shared projects.
-
-# \- Comments and review workflows.
-
-# 
-
-# \## Phase 6 — Autopilot and Analytics
-
-# 
-
-# \- Automation configuration.
-
-# \- Autonomous content planning.
-
-# \- Automated generation and publishing.
-
-# \- Social media analytics.
-
-# \- AI performance intelligence.
-
-# \- Adaptive content recommendations.
-
-# \- Automatic quality holds.
-
-# 
-
-# \## Phase 7 — Stabilization and Public Launch
-
-# 
-
-# \- Security and permission testing.
-
-# \- Full end-to-end testing.
-
-# \- Rendering optimization.
-
-# \- Failure recovery.
-
-# \- Quota protection.
-
-# \- Duplicate publishing prevention.
-
-# \- Licensing verification.
-
-# \- Platform approval checks.
-
-# \- Deployment evaluation.
-
-# \- Public registration readiness.
-
-# 
-
-# \*\*Complete V1 milestone.\*\*
-
-# 
-
-# \# 18. Testing Strategy
-
-# 
-
-# \## 18.1 Representative Video Topics
-
-# 
-
-# The production engine must be tested across different explanation types.
-
-# 
-
-# | Topic | Capability tested |
-
-# |---|---|
-
-# | How solar panels generate electricity | Scientific diagrams and process animation |
-
-# | Why the sky appears blue | Concept explanation |
-
-# | How compound interest works | Charts and numerical visualization |
-
-# | How blood circulates through the body | Sequential biological illustration |
-
-# | A Hindi educational explanation | Hindi narration and typography |
-
-# 
-
-# Testing must include previously unseen topics, not only manually prepared demonstrations.
-
-# 
-
-# \## 18.2 Technical Tests
-
-# 
-
-# \- Storyboard schema validation.
-
-# \- Narration timing.
-
-# \- Scene duration calculations.
-
-# \- Animation event mapping.
-
-# \- Caption wrapping.
-
-# \- Asset loading.
-
-# \- Video encoding.
-
-# \- Rendering recovery.
-
-# \- Storage access.
-
-# \- Workflow retries.
-
-# \- Scheduling.
-
-# \- Permission enforcement.
-
-# \- API quota protection.
-
-# 
-
-# \## 18.3 End-to-End MVP Acceptance Test
-
-# 
-
-# An approved internal user must successfully:
-
-# 
-
-# 1\. Sign in to OpenFlow.
-
-# 2\. Open the private dashboard.
-
-# 3\. Create a new video.
-
-# 4\. Enter a topic or brainstorm with AI.
-
-# 5\. Select a 60 or 90-second duration.
-
-# 6\. Preview and select an Indian English male or female narrator.
-
-# 7\. Generate a combined script and storyboard.
-
-# 8\. Edit one narration segment.
-
-# 9\. Approve the storyboard.
-
-# 10\. Generate the complete motion-graphics video.
-
-# 11\. Preview synchronized narration, animation and captions.
-
-# 12\. Request a conversational change to an individual scene.
-
-# 13\. Preview the revised output.
-
-# 14\. Download a valid MP4.
-
-# 15\. Approve the final version.
-
-# 16\. Connect an eligible Instagram account.
-
-# 17\. Publish immediately or schedule the video.
-
-# 18\. Verify the resulting publishing status.
-
-# 
-
-# The workflow must not require manual intervention in source code to create the video.
-
-# 
-
-# \## 18.4 Proposed Quality Evaluation
-
-# 
-
-# Evaluate each representative video for:
-
-# 
-
-# \- Narration naturalness.
-
-# \- Visual relevance.
-
-# \- Animation synchronization.
-
-# \- Educational clarity.
-
-# \- Caption readability.
-
-# \- Visual consistency.
-
-# \- Technical playback quality.
-
-# \- Rendering duration.
-
-# \- API resource consumption.
-
-# 
-
-# Objective thresholds and acceptable rendering tolerances will be finalized using Phase 0 results.
-
-# 
-
-# \# 19. Budget and Deployment Policy
-
-# 
-
-# \## 19.1 Budget
-
-# 
-
-# OpenFlow follows a free-first development strategy.
-
-# 
-
-# \- Prefer established AI services with free allowances.
-
-# \- Prefer services that do not require payment cards.
-
-# \- No unauthorized paid API usage.
-
-# \- No unauthorized subscriptions.
-
-# \- No unauthorized paid infrastructure.
-
-# \- No automatic fallback to paid providers.
-
-# \- Pause workflows when approved allowances are exhausted.
-
-# \- Explain expenses and alternatives before requesting approval.
-
-# 
-
-# The initial API and cloud expenditure target is ₹0.
-
-# 
-
-# Existing hardware, electricity and internet costs are excluded from this target.
-
-# 
-
-# Free development does not guarantee permanently free commercial operation.
-
-# 
-
-# \## 19.2 Local Development
-
-# 
-
-# Run the application, background workflow execution and rendering locally.
-
-# 
-
-# Use local storage for temporary files.
-
-# 
-
-# Use external APIs within approved allowances.
-
-# 
-
-# \## 19.3 Private Testing
-
-# 
-
-# Use eligible hosting and free-tier services.
-
-# 
-
-# Restrict access to approved internal users.
-
-# 
-
-# Use Backblaze B2 after confirming acceptable account requirements.
-
-# 
-
-# Local rendering remains suitable for supervised testing.
-
-# 
-
-# \## 19.4 Production
-
-# 
-
-# Evaluate always-on infrastructure for:
-
-# 
-
-# \- Video rendering.
-
-# \- Scheduled publishing.
-
-# \- Autopilot workflows.
-
-# \- Analytics synchronization.
-
-# 
-
-# Vercel Sandbox is a future hosting candidate, not a mandatory initial dependency.
-
-# 
-
-# Scheduled execution cannot depend on a computer that is switched off or disconnected.
-
-# 
-
-# Commercial hosting eligibility, infrastructure costs and provider licensing must be resolved before public operation.
-
-# 
-
-# \# 20. Dependencies and Risks
-
-# 
-
-# | Dependency or risk | Required action |
-
-# |---|---|
-
-# | Gemini model availability | Verify model ID and free API access |
-
-# | Indian English narration | Compare available male and female voices |
-
-# | Hindi narration | Validate pronunciation and synchronization |
-
-# | Voice licensing | Confirm commercial usage rights |
-
-# | Credit card requirements | Evaluate card-free options before enabling billing |
-
-# | Animation quality | Test representative unseen topics |
-
-# | Local rendering | Benchmark CPU, memory and rendering duration |
-
-# | Backblaze B2 | Verify account eligibility and signed URLs |
-
-# | Free API limits | Implement quotas and caching |
-
-# | Instagram publishing | Obtain applicable permissions and account eligibility |
-
-# | YouTube publishing | Confirm OAuth and compliance requirements |
-
-# | Continuous scheduling | Evaluate suitable always-on execution |
-
-# | Autopilot | Implement explicit consent and quality holds |
-
-# | Commercial deployment | Verify hosting and provider terms |
-
-# 
-
-# \# 21. Definition of Done
-
-# 
-
-# \## 21.1 MVP
-
-# 
-
-# The MVP is complete when an approved internal user can independently:
-
-# 
-
-# \- Sign in to their private dashboard.
-
-# \- Enter or brainstorm a video idea.
-
-# \- Select an Indian English male or female narrator.
-
-# \- Generate and revise a combined script and storyboard.
-
-# \- Approve production.
-
-# \- Generate a 60 or 90-second editorial motion-graphics video.
-
-# \- Preview synchronized narration, animation and captions.
-
-# \- Revise individual scenes conversationally.
-
-# \- Download the completed MP4.
-
-# \- Approve the final version.
-
-# \- Connect an eligible Instagram account.
-
-# \- Publish or schedule the approved video.
-
-# \- Inspect publishing status.
-
-# \- Resume saved projects after interruption.
-
-# 
-
-# No step should depend on manually editing code for each video.
-
-# 
-
-# External platform requirements must be satisfied for publishing to count as complete.
-
-# 
-
-# \## 21.2 Complete V1
-
-# 
-
-# In addition to the MVP requirements:
-
-# 
-
-# \- English and Hindi narration work correctly.
-
-# \- All three durations are supported.
-
-# \- Both aspect ratios render correctly.
-
-# \- Content DNA personalizes generation.
-
-# \- Content Strategist and Originality Engine work.
-
-# \- 7, 15 and 30-day content series can be created.
-
-# \- Batch generation works reliably.
-
-# \- Branding and asset management are available.
-
-# \- Teams can collaborate securely.
-
-# \- Instagram and YouTube publishing work.
-
-# \- Manual Approval and Autopilot operate correctly.
-
-# \- Analytics support performance-informed recommendations.
-
-# \- Generation and publication failures recover reliably.
-
-# \- Budget safeguards prevent unauthorized expenses.
-
-# \- Public launch dependencies are resolved.
-
-# 
-
-# \# 22. Features Deferred Beyond V1
-
-# 
-
-# \- Generative cinematic video production.
-
-# \- AI-generated cinematic hybrid mode.
-
-# \- AI avatars.
-
-# \- Voice cloning.
-
-# \- Paid AI image generation.
-
-# \- Customer subscriptions and billing.
-
-# \- Customer-facing credit systems.
-
-# \- Advanced timeline-based editing.
-
-# \- Videos longer than 90 seconds.
-
-# \- TikTok integration.
-
-# \- Real-time simultaneous editing.
-
-# \- Custom AI model training.
-
-# \- Dedicated GPU infrastructure.
-
-# 
-
-# \---
-
-# 
-
-# \# Final Product Statement
-
-# 
-
-# OpenFlow is an AI-powered content production studio that enables users to transform simple ideas into professional animated videos and eventually automate their entire content creation lifecycle.
-
-# 
-
-# The initial product must demonstrate a complete, reliable and genuinely useful workflow:
-
-# 
-
-# \*\*Idea → Storyboard → Synchronized Animated Video → Approved Publication.\*\*
-
-# 
-
-# Once this foundation is validated, OpenFlow expands into personalized content planning, content series, multi-platform publishing, collaboration, Autopilot and performance intelligence.
-
-# 
-
-# Quality, simplicity, originality and affordability remain the guiding principles throughout development.
-
+End of OpenFlow PRD V2.1.

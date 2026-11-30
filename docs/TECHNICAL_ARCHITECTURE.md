@@ -14,7 +14,7 @@
 
 # | Architecture version | V0.2 |
 
-# | Status | Preliminary architecture |
+# | Status | Historical Phase 0 reference. Current contracts are [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) V5.0 and [PRD.md](PRD.md) V2.1. |
 
 # | Current milestone | Phase 0 — Technical Proof of Concept |
 

@@ -23,4 +23,14 @@ The official repository is [alivia-code/Openflow](https://github.com/alivia-code
 - **Bugs and blockers:** Disabled Next.js's automatic `AGENTS.md` edits and verified the corrected dev startup. No open M01 blockers. M02 depends on approved identity screens, a local Mongo replica set and verification/recovery mail evidence.
 - **Next:** Review M01 before starting M02. The dev shell can be opened with `npm run dev` at `http://127.0.0.1:3000`.
 
+## Module log
+
+### M02 — Database and API foundation
+
+- **Status:** Implemented and locally verified for the `dev` milestone. Internal project create/read/update checks approved account, active workspace and membership, and write role. Transactional authority markers serialize writes with revocation. BSON validation accepts null deletion markers and validates nested quota caps. The public health endpoint remains independent of the database. Shared API helpers enforce status references on 202 and the documented enum error format.
+- **QA fixes:** Migration preflight checks stored documents against the expected BSON validators before any writes. It refuses capped collections and unexpected TTL indexes, including drift on previously migrated targets. Apply repeats these checks before recording success.
+- **Current evidence:** On Windows with Node.js 26.13.1, 18 unit/regression tests, nine MongoDB Community 8.0.38 integration scenarios, app-wide type checking and the production build passed. New regressions cover invalid legacy records, capped collections, TTL drift and unchanged scene copies. The earlier production HTTP smoke returned 200 for home and liveness, and 404 for the prototype, each former media URL and protected workspace/project routes.
+- **Local setup:** `npm run test:db` uses `OPENFLOW_TEST_MONGOD` and disposable data under `.cache`. Configure the intended replica set in ignored `.env.local` using `MONGODB_URI` and an explicit `MONGODB_DB`. Run `npm run db:migrate -- --database <name>` for a read-only plan. Apply deliberately with `--apply` and, for an existing database, `--backup-reference <verified-backup-id>`. Pause competing writers during apply. The migration verifies six domain collections and 14 indexes, with a separate version/checksum journal. Remote connections require verified TLS.
+- **Next gate:** Better Auth sessions and workspace HTTP authorization remain M02 work. Protected APIs stay internal. M04 supplies journaled deletion admission before delete operations can be exposed.
+
 For each later module, add an entry with implementation status, commands and outcomes, outstanding bugs, blockers and next steps. Keep deferred work in [Backlog](BACKLOG.md).

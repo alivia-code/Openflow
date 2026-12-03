@@ -10,6 +10,8 @@ import { MongoClient, ObjectId } from "mongodb";
 import { createMongoConnection } from "../src/infrastructure/mongo/connection.ts";
 import { applyFoundationSchema } from "../src/infrastructure/mongo/collections.ts";
 import { projectRepository } from "../src/modules/projects/repository.ts";
+import { localEntitlement } from "../src/modules/rendering/jobs.ts";
+import { subprocessEnv } from "../src/infrastructure/subprocess-env.mjs";
 
 test("isolated MongoDB replica set foundation", { timeout: 90_000 }, async t => {
   const binary = process.env.OPENFLOW_TEST_MONGOD;
@@ -62,6 +64,37 @@ test("isolated MongoDB replica set foundation", { timeout: 90_000 }, async t => 
     const actor = "fixture-owner";
     const now = new Date();
     const meta = { createdAt: now, updatedAt: now, schemaVersion: 1, revision: 1 };
+
+    await t.test("worker releases an expired unarmed reservation and keeps an armed one", async () => {
+      const workerDb = client.db("openflow_worker_review_test");
+      const jobs = workerDb.collection("jobs");
+      const usage = workerDb.collection("usageCounters");
+      const expired = [new ObjectId(), new ObjectId()];
+      await jobs.insertMany(expired.map(_id => ({ _id, workspaceId, projectId: new ObjectId(), kind: "video",
+        status: "running", attempt: 1, revision: 1, cancelRequested: false, narrationMode: "live", leaseExpiresAt: new Date(0) })));
+      await usage.insertMany(expired.map((jobId, actual) => ({ jobId, actual, periodKey: localEntitlement, reserved: 1, limit: 1 })));
+      const worker = spawn(process.execPath, ["scripts/render-worker.ts"], {
+        cwd: root, windowsHide: true, stdio: "ignore",
+        env: { ...subprocessEnv(), MONGODB_URI: uri, MONGODB_DB: workerDb.databaseName },
+      });
+      const stopped = once(worker, "exit");
+      try {
+        for (let attempt = 0; attempt < 80; attempt++) {
+          if (await jobs.countDocuments({ _id: { $in: expired }, status: { $in: ["failed", "held"] } }) === 2) break;
+          assert.equal(worker.exitCode, null, "Worker exited before settling the reservations");
+          await delay(125);
+        }
+        assert.equal((await jobs.findOne({ _id: expired[0] })).status, "failed");
+        assert.equal(await usage.findOne({ jobId: expired[0] }), null);
+        assert.equal((await jobs.findOne({ _id: expired[1] })).status, "held");
+        assert.equal((await usage.findOne({ jobId: expired[1] })).actual, 1);
+      } finally {
+        if (worker.exitCode === null) worker.kill();
+        await stopped;
+        await jobs.deleteMany({ _id: { $in: expired } });
+        await usage.deleteMany({ jobId: { $in: expired } });
+      }
+    });
     const workspace = { _id: workspaceId, name: "Fixture Studio", slug: "fixture-studio", ownerUserId: actor,
       status: "active", timezone: "Asia/Kolkata", defaults: { language: "en-IN", voiceKey: "gemini_indian_english_female",
         durationSec: 60, aspectRatio: "9:16", themeKey: "editorial" }, limits: { maxActiveJobs: 1, dailyCaps: {} }, budgetPolicyId, ...meta };

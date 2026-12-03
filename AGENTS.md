@@ -1,7 +1,9 @@
 # OpenFlow
 
 - Keep project work inside this repository. Use the PRD, System Design, Database Design and API Specification under `docs/` for requirements.
-- Use `IMPLEMENTATION_PLAN.md` for the active MVP module and `PROJECT_STATUS.md` for evidence. Run `npm test`, `npm run typecheck` and `npm run build` to validate the web foundation. Keep Phase 0 alignment, rendering and artifacts local, and reuse the approved Stage B audio.
+- Continuous project tracking is mandatory. Before finishing each change or verification pass, update the relevant existing entry in `PROJECT_STATUS.md` with implementation status, decisions, tests run and their outcomes, blockers and evidence. Distinguish prototypes, uncommitted work, completed milestones and production verification.
+- Check `IMPLEMENTATION_PLAN.md` for pending work, owners, dependencies and acceptance criteria. Update it when those change. Use `BACKLOG.md` for deferred work, preserving item IDs and updating or closing the existing entry. Link to the owning entry instead of copying status, tasks or test results into multiple documents.
+- Run `npm test`, `npm run typecheck` and `npm run build` to validate the web foundation. Record checks that fail or do not run. Keep Phase 0 alignment, rendering and artifacts local, and reuse the approved Stage B audio.
 - Put Remotion compositions under `remotion/`. Keep animation frame-driven and load render assets locally.
 - Use `npm ci` to install the locked dependencies. On Windows PowerShell, use `npm.cmd` if script execution is restricted.
 - Run `npm run typecheck` and `npm run render` after changing the composition. Use `npm run ffprobe -- out/editorial-test.mp4` to inspect the export and `npm run ffmpeg -- -v error -xerror -i out/editorial-test.mp4 '-c:v' rawvideo '-c:a' pcm_s16le -f null -` to check decoding in PowerShell.

@@ -1,6 +1,7 @@
 import {Composition} from 'remotion';
 import {EditorialChart, type EditorialChartProps} from './compositions/EditorialChart';
 import {editorialDurationSeconds} from './timing';
+import {StudioEditorial} from './compositions/StudioEditorial';
 
 const fps = 30;
 
@@ -21,6 +22,9 @@ const demo: EditorialChartProps = {
 export function Root() {
   return (
     <>
+      <Composition id="StudioEditorial" component={StudioEditorial} defaultProps={{segments: []}}
+        width={1080} height={1920} fps={fps} durationInFrames={60 * fps}
+        calculateMetadata={({ props }) => ({ durationInFrames: props.segments.reduce((sum, segment) => sum + segment.durationFrames, 0) || 60 * fps })} />
       <Composition
         id="EditorialTest"
         component={EditorialChart}

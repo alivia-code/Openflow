@@ -9,7 +9,10 @@
     "start": "next start --hostname 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate-foundation.ts",
+    "access:local": "node --env-file-if-exists=.env.local scripts/local-access.ts",
+    "worker:local": "node --env-file-if-exists=.env.local scripts/render-worker.ts",
     "test:db": "node --test tests/mongo-foundation.integration.mjs",
+    "test:studio": "node --env-file-if-exists=.env.local tests/studio-local.integration.mjs",
     "check:providers": "node scripts/check-provider-access.mjs",
     "narration:samples": "node scripts/narration-samples.mjs",
     "typecheck": "next typegen && tsc --noEmit",
@@ -20,7 +23,13 @@
     "ffprobe": "remotion ffprobe"
   },
   "dependencies": {
+    "@fontsource/dm-sans": "5.3.0",
+    "@fontsource/geist": "5.3.0",
+    "@fontsource/geist-mono": "5.3.0",
     "@fontsource/inter": "5.2.8",
+    "better-auth": "1.7.29",
+    "gsap": "3.15.1",
+    "lucide-react": "1.85.0",
     "mongodb": "7.9.1",
     "next": "16.4.6",
     "react": "19.3.1",
@@ -35,5 +44,9 @@
     "@types/react": "19.2.2",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "ws": "8.23.0"
   }
 }

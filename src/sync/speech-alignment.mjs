@@ -1,6 +1,8 @@
 import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
+import {subprocessEnv} from '../infrastructure/subprocess-env.mjs';
+import {phraseMatches, speechTokens as tokens} from '../shared/speech-phrases.mjs';
 
 const require = createRequire(import.meta.url);
 const remotion = join(dirname(require.resolve('@remotion/cli/package.json')), 'remotion-cli.js');
@@ -32,8 +34,6 @@ try {
 }
 `;
 
-const tokens = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
-
 export function validateAlignment(alignment, transcript, durationSeconds) {
   const expected = tokens(transcript);
   const {words, confidence} = alignment;
@@ -53,8 +53,9 @@ export function validateAlignment(alignment, transcript, durationSeconds) {
 }
 
 export function alignSpeech(wav, transcript, recognitionWav) {
+  const env = subprocessEnv();
   const run = (tool, args) => execFileSync(process.execPath, [remotion, tool, ...args], {
-    encoding: 'utf8', windowsHide: true, timeout: 30000,
+    encoding: 'utf8', windowsHide: true, timeout: 30000, env,
   });
   const durationSeconds = Number(run('ffprobe', [
     '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', wav,
@@ -63,19 +64,23 @@ export function alignSpeech(wav, transcript, recognitionWav) {
     '-c:a', 'pcm_s16le', recognitionWav]);
   const result = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', recognize], {
     encoding: 'utf8', windowsHide: true, timeout: 30000,
-    env: {...process.env, OPENFLOW_ALIGNMENT_TEXT: tokens(transcript).join(' '),
+    env: {...env, OPENFLOW_ALIGNMENT_TEXT: tokens(transcript).join(' '),
       OPENFLOW_ALIGNMENT_WAV: resolve(recognitionWav)},
   });
   return {durationSeconds, ...validateAlignment(JSON.parse(result), transcript, durationSeconds)};
 }
 
-export function findAnchor(words, phrase) {
-  const expected = tokens(phrase);
-  const matches = words.filter((_word, index) => expected.length > 0 &&
-    expected.every((text, offset) => words[index + offset] &&
-      tokens(words[index + offset].text).join(' ') === text));
-  if (matches.length !== 1) throw new Error(`Expected one narration anchor for "${phrase}".`);
-  return matches[0].startSeconds;
+/** @param {number} [occurrence] */
+export function findAnchor(words, phrase, occurrence) {
+  const matches = phraseMatches(words.map(word => tokens(word.text).join(' ')), phrase);
+  if (occurrence === undefined) {
+    if (matches.length !== 1) throw new Error(`Expected one narration anchor for "${phrase}".`);
+    return words[matches[0]].startSeconds;
+  }
+  if (!Number.isSafeInteger(occurrence) || occurrence < 1 || occurrence > matches.length) {
+    throw new Error(`Narration anchor occurrence ${occurrence} was not found.`);
+  }
+  return words[matches[occurrence - 1]].startSeconds;
 }
 
 export function buildCaptions(words, phrases) {

@@ -11,6 +11,8 @@ const errors = {
   NOT_FOUND: [404, "Resource not found."],
   INVALID_STATE: [409, "The resource is not ready for this action."],
   REVISION_CONFLICT: [409, "The draft changed. Reload or merge your edits."],
+  IDEMPOTENCY_KEY_REUSED: [409, "This request key was already used for different input."],
+  INVALID_CURSOR: [400, "This page link is no longer valid."],
   PAYLOAD_TOO_LARGE: [413, "The request body exceeds the size limit."],
   UNSUPPORTED_MEDIA_TYPE: [415, "Send an application/json request body."],
   VALIDATION_FAILED: [422, "Check the highlighted fields."],

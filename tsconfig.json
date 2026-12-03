@@ -29,6 +29,7 @@
     ".next/dev/types/**/*.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
+    "scripts/**/*.ts",
     "remotion",
     "remotion.config.ts",
     "remotion.stage-c.config.ts"

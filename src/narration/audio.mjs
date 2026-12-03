@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
+import {subprocessEnv} from '../infrastructure/subprocess-env.mjs';
 
 const require = createRequire(import.meta.url);
 const cli = join(dirname(require.resolve('@remotion/cli/package.json')), 'remotion-cli.js');
@@ -23,10 +24,11 @@ function pcmFromWave(wave) {
 }
 
 export function inspectAudio(path) {
+  const env = subprocessEnv();
   const {streams, format} = JSON.parse(execFileSync(process.execPath, [cli, 'ffprobe',
     '-v', 'error', '-select_streams', 'a:0',
     '-show_entries', 'stream=codec_name,sample_rate,channels:format=duration', '-of', 'json', path],
-  {encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']}));
+  {encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env}));
   const stream = streams?.[0];
   const durationSeconds = Number(format?.duration);
   if (stream?.codec_name !== 'mp3' || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
@@ -35,7 +37,7 @@ export function inspectAudio(path) {
 
   const wave = execFileSync(process.execPath, [cli, 'ffmpeg', '-v', 'error', '-xerror',
     '-i', path, '-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 'wav', '-'],
-  {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024});
+  {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024, env});
   const pcm = pcmFromWave(wave);
   let peak = 0;
   let sumSquares = 0;

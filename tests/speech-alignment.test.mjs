@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {buildCaptions, findAnchor, validateAlignment} from '../src/sync/speech-alignment.mjs';
+import {storyboardContentSchema, storyboardIssues} from '../src/shared/storyboard.ts';
 
 const words = [
   {text: 'Interest', startSeconds: 0.07, endSeconds: 0.5},
@@ -25,4 +26,26 @@ test('rejects mismatched transcripts, incomplete captions, and out-of-range word
     /did not validate at word 2/);
   assert.throws(() => validateAlignment({confidence: 0.9, words}, transcript, 2), /did not validate at word 4/);
   assert.throws(() => buildCaptions(words, ['Interest grows.']), /cover the full narrated transcript/);
+});
+
+test('resolves the requested repeated phrase occurrence by its measured start', () => {
+  assert.equal(findAnchor(words, 'interest', 1), 0.07);
+  assert.equal(findAnchor(words, 'interest', 2), 1.25);
+  assert.throws(() => findAnchor(words, 'interest', 3), /occurrence 3 was not found/);
+  const repeated = ['put', 'it', 'back', 'put', 'it', 'away'].map((text, startSeconds) => ({text, startSeconds}));
+  assert.equal(findAnchor(repeated, 'put it', 2), 3);
+});
+
+test('storyboard validation accepts an existing occurrence and rejects a missing occurrence or partial word', () => {
+  const content = storyboardContentSchema.parse({ schemaVersion: 1, title: 'Interest', locale: 'en-IN', durationSec: 60,
+    aspectRatio: '9:16', themeKey: 'editorial', voice: {key: 'gemini_indian_english_female', settingsHash: '0'.repeat(64)},
+    scenes: [1, 2].map(index => ({ sceneId: `scene-${index}`, narration: transcript, estimatedDurationMs: 30000,
+      component: 'StatementScene', componentVersion: 1, props: {heading: 'Interest', onScreenText: ''},
+      elements: [{id: 'reveal', type: 'text'}], events: [{id: 'cue', targetId: 'reveal', action: 'reveal', durationMs: 600,
+        anchor: {kind: 'phrase', phrase: 'Interest', occurrence: 2}}] })),
+  });
+  assert.deepEqual(storyboardIssues(content), []);
+  content.scenes[0].events[0].anchor.occurrence = 3;
+  content.scenes[1].events[0].anchor.phrase = 'terest';
+  assert.deepEqual(storyboardIssues(content).map(({code}) => code), ['UNRESOLVED_ANCHOR', 'UNRESOLVED_ANCHOR']);
 });

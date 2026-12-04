@@ -6,6 +6,7 @@ import { storyboardContentSchema, storyboardIssues, type StoryboardContent, type
 import { meta, workspaceAuthority, type WorkspaceContext } from "../identity/workspace.ts";
 import { bind, hash } from "./binding.ts";
 import { type Project } from "./repository.ts";
+import { holdPendingPublications } from "./publications.ts";
 import { geminiModel, geminiStyle, geminiVoices } from "../../narration/gemini.mjs";
 
 type Draft = { workspaceId: ObjectId; projectId: ObjectId; revision: number; content: StoryboardContent; lastEditedBy: string; validationState: string; issues: StoryboardIssue[]; updatedAt: Date; baseVersionId?: ObjectId };
@@ -80,6 +81,7 @@ export function storyboard(ctx: WorkspaceContext, id: string) {
         await drafts.updateOne(scope, { $set: draft, $setOnInsert: { createdAt: updatedAt, schemaVersion: 1 } }, { session, upsert: true });
         await projects.updateOne(projectFilter, { $set: { status: "draft", draftRevision: draft.revision, updatedAt },
           $inc: { revision: 1, contentEpoch: 1 } }, { session });
+        await holdPendingPublications(ctx.db, ctx.workspaceId, projectId, session, updatedAt);
         return draftDTO(draft);
       });
     },
@@ -118,6 +120,7 @@ export function storyboard(ctx: WorkspaceContext, id: string) {
         await projects.updateOne(projectFilter, { $set: { status: "draft", draftRevision: draft.revision, updatedAt,
           settings: { ...current.settings, durationSec: snapshot.content.durationSec, voiceKey: snapshot.content.voice.key } },
           $inc: { revision: 1, contentEpoch: 1 } }, { session });
+        await holdPendingPublications(ctx.db, ctx.workspaceId, projectId, session, updatedAt);
         const draftId = stored.upsertedId ?? previous?._id;
         if (!draftId) throw new ApiError("INTERNAL_ERROR");
         await binding.record(draftId);
@@ -136,11 +139,20 @@ export function storyboard(ctx: WorkspaceContext, id: string) {
         if (!draft) throw new ApiError("NOT_FOUND");
         if (draft.revision !== revision) throw new ApiError("REVISION_CONFLICT", { currentRevision: draft.revision });
         if (storyboardIssues(draft.content).some(issue => issue.severity === "critical")) throw new ApiError("INVALID_STATE");
+        const contentHash = hash(JSON.stringify(draft.content));
+        if (current.currentStoryboardVersionId) {
+          const existing = await versions.findOne({ ...scope, _id: current.currentStoryboardVersionId,
+            contentEpoch: current.contentEpoch, contentHash }, { session });
+          if (existing) {
+            await binding.record(existing._id);
+            return versionDTO(existing);
+          }
+        }
         const parent = await versions.findOne(scope, { session, sort: { versionNo: -1 } });
         const now = new Date();
         const version: Version = { ...scope, _id: new ObjectId(), versionNo: (parent?.versionNo ?? 0) + 1,
           sourceDraftRevision: revision, parentVersionId: parent?._id, contentEpoch: current.contentEpoch,
-          content: draft.content, contentHash: hash(JSON.stringify(draft.content)), authorId: ctx.user.id, createdAt: now, origin: "manual" };
+          content: draft.content, contentHash, authorId: ctx.user.id, createdAt: now, origin: "manual" };
         await versions.insertOne(version, { session });
         await projects.updateOne(projectFilter, { $set: { currentStoryboardVersionId: version._id, status: "storyboard_ready",
           updatedAt: now }, $inc: { revision: 1 } }, { session });

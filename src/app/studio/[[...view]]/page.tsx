@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { workspaceIdentity } from "../../../modules/identity/workspace.ts";
 import { listProjects } from "../../../modules/projects/library.ts";
 import { readDashboard } from "../../../modules/projects/dashboard.ts";
-import { projectRepository } from "../../../modules/projects/repository.ts";
+import { projectRepository, visibleProjectStages } from "../../../modules/projects/repository.ts";
 import { storyboard } from "../../../modules/projects/storyboard.ts";
 import { findStoryboardJob, findVideo, isCacheStoryboard, jobDTO, localEntitlement, reviewReady, videoDTO, type Video } from "../../../modules/rendering/jobs.ts";
 import { ApiError } from "../../../shared/api.ts";
@@ -16,15 +16,20 @@ import { GeneratePanel, ReviewPanel } from "../../../ui/render-panel";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your studio · OpenFlow" };
-const sections = ["Overview", "Videos", "Calendar", "Settings"] as const;
+const sections = [
+  { key: "overview", label: "Overview", href: "/studio" },
+  { key: "videos", label: "My Videos", href: "/studio/videos" },
+  { key: "new", label: "Create video", href: "/studio/new" },
+  { key: "calendar", label: "Calendar", href: "/studio/calendar" },
+  { key: "settings", label: "Settings", href: "/studio/settings" },
+] as const;
 
 function StudioHeader({ active }: { active: string }) {
   return <header className="site-header studio-header"><div className="header-inner">
     <Link className="wordmark" href="/studio">OpenFlow<span>.</span></Link>
-    <nav aria-label="Studio">{sections.map((section, index) => {
-      const url = index === 0 ? "/studio" : "/studio/" + section.toLowerCase();
-      return <Link key={section} href={url} aria-current={active === section.toLowerCase() ? "page" : undefined}>{section}</Link>;
-    })}<SignOut /></nav>
+    <nav aria-label="Studio">{sections.map(section => (
+      <Link key={section.key} href={section.href} aria-current={active === section.key ? "page" : undefined}>{section.label}</Link>
+    ))}<SignOut /></nav>
   </div></header>;
 }
 
@@ -72,8 +77,11 @@ export default async function StudioPage({ params, searchParams }: {
   </>);
 
   if (section === "calendar") {
-    const upcoming = await ctx.db.collection("publishRecords").find({ workspaceId: ctx.workspaceId, status: { $in: ["scheduled", "held", "ready", "published"] } })
-      .sort({ scheduledAt: 1 }).limit(40).toArray();
+    const upcoming = await ctx.db.collection("publishRecords").aggregate<{ _id: ObjectId; status: string; scheduledAt?: Date; metadata?: { caption?: string } }>([
+      { $match: { workspaceId: ctx.workspaceId, status: { $in: ["scheduled", "held", "ready", "published"] } } },
+      ...visibleProjectStages(ctx.workspaceId),
+      { $sort: { scheduledAt: 1, _id: 1 } }, { $limit: 40 }, { $project: { status: 1, scheduledAt: 1, "metadata.caption": 1 } },
+    ]).toArray();
     const format = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeStyle: "short", timeZone: workspace.timezone });
     return shell(section, <><div className="studio-heading"><div><h1>Calendar</h1><p className="subtle">{workspace.timezone}</p></div></div>
       <div className="surface stack">{upcoming.length ? upcoming.map(item => <div className="project-row" key={String(item._id)}><strong>{item.metadata?.caption || "Instagram Reel"}</strong>
@@ -82,7 +90,7 @@ export default async function StudioPage({ params, searchParams }: {
   }
 
   if (section === "overview") {
-    const { counts, recentProjects, activeJobs, upcomingPosts } = await readDashboard(ctx);
+    const { counts, recentProjects, activeJobs, upcomingPosts, connections, usage } = await readDashboard(ctx);
     const recent = recentProjects[0];
     const nextPost = upcomingPosts[0];
     const summary = [
@@ -113,7 +121,7 @@ export default async function StudioPage({ params, searchParams }: {
         </dd></div>)}</dl>
       <div className="split studio-overview">
         <section className="surface stack" aria-labelledby="recent-title">
-          <div className="panel-title"><h2 id="recent-title">Recent projects</h2><Link className="link-line" href="/studio/videos">View library</Link></div>
+          <div className="panel-title"><h2 id="recent-title">Recent projects</h2><Link className="link-line" href="/studio/videos">My Videos</Link></div>
           {recentProjects.length ? <div>{recentProjects.slice(0, 5).map(project => <Link className="project-row" key={project.id} href={resumeProject(project)}>
             <strong>{project.title}</strong><span className="tag">{label(project.status)}</span><span aria-hidden>↗</span></Link>)}</div>
             : <p className="subtle">Your saved projects will appear here.</p>}
@@ -127,6 +135,11 @@ export default async function StudioPage({ params, searchParams }: {
           <section className="surface stack" aria-labelledby="upcoming-title">
             <div className="panel-title"><h2 id="upcoming-title">Upcoming</h2><Link className="link-line" href="/studio/calendar">Calendar</Link></div>
             <p className="subtle">{nextPost?.caption || (counts.scheduled ? `${counts.scheduled} scheduled publications` : "No publications scheduled.")}</p>
+            <div className="project-row">
+              <strong>Instagram Reels</strong>
+              <span className="tag">{connections[0]?.status ? label(connections[0].status) : "Not connected"}</span>
+            </div>
+            <p className="subtle">Local renders recorded: <span className="mono">{usage.rendersUsed}</span></p>
             <Link className="link-line" href="/studio/settings">Instagram connection settings</Link>
           </section>
         </div>
@@ -138,14 +151,16 @@ export default async function StudioPage({ params, searchParams }: {
     const params = new URLSearchParams();
     for (const field of ["q", "status", "sort", "cursor"]) if (query[field]) params.set(field, query[field]!);
     const { data, pagination } = await listProjects(ctx, params).catch(error => {
-      if (error instanceof ApiError && error.code === "INVALID_CURSOR") redirect("/studio/videos");
+      if (error instanceof ApiError && ["INVALID_CURSOR", "VALIDATION_FAILED"].includes(error.code)) redirect("/studio/videos");
       throw error;
     });
-    if (pagination.nextCursor) params.set("cursor", pagination.nextCursor);
+    const nextParams = new URLSearchParams(params);
+    if (pagination.nextCursor) nextParams.set("cursor", pagination.nextCursor);
+    const hasFilters = Boolean(query.q || query.status || (query.sort && query.sort !== "updatedAt_desc") || query.cursor);
     return shell(section, <>
-      <div className="studio-heading"><div><h1>Videos</h1><p className="subtle">{workspace.name}</p></div><Link className="button primary" href="/studio/new">Create video <span aria-hidden>↗</span></Link></div>
+      <div className="studio-heading"><div><h1>My Videos</h1><p className="subtle">{workspace.name}</p></div><Link className="button primary" href="/studio/new">Create video <span aria-hidden>↗</span></Link></div>
       <section className="surface stack" aria-label="Projects">
-        <h2>Project library</h2>
+        <div className="panel-title"><h2>Project library</h2>{hasFilters && <Link className="link-line" href="/studio/videos">Clear filters</Link>}</div>
         <form action="/studio/videos" className="filters">
           <label>Search titles<input type="search" name="q" defaultValue={query.q} maxLength={100} placeholder="Project title" /></label>
           <label>Status<select name="status" defaultValue={query.status ?? ""}><option value="">Active projects</option>
@@ -153,15 +168,25 @@ export default async function StudioPage({ params, searchParams }: {
           <label>Sort<select name="sort" defaultValue={query.sort ?? "updatedAt_desc"}><option value="updatedAt_desc">Recently updated</option><option value="createdAt_desc">Recently created</option><option value="title_asc">Title</option></select></label>
           <button className="button outline">Apply</button>
         </form>
-        {data.length ? <div>{data.map(project => <Link className="project-row" key={project.id} href={`/studio/project/${project.id}/idea`}>
-          <strong>{project.title}</strong><span className="tag">{label(project.status)}</span><span className="mono">{project.settings.durationSec}s</span><span aria-hidden>↗</span></Link>)}</div>
+        {data.length ? <div className="project-list">{data.map(project => <div className="project-list-item" key={project.id}>
+          <Link className="project-row" href={`/studio/project/${project.id}/idea`}>
+            <strong>{project.title}</strong><span className="tag">{label(project.status)}</span><span className="mono">{project.settings.durationSec}s</span><span aria-hidden>↗</span>
+          </Link>
+          <ProjectActions wid={wid} project={{ id: project.id, status: project.status, revision: project.revision }} compact />
+        </div>)}</div>
           : <p className="subtle">{query.q || query.status ? "No projects match these filters." : "Your videos and drafts will appear here."}</p>}
-        {pagination.nextCursor && <div><Link className="button outline" href={`/studio/videos?${params}`}>Next page</Link></div>}
+        {(query.cursor || pagination.nextCursor) && <div className="actions">
+          {query.cursor && <Link className="button outline" href={`/studio/videos?${new URLSearchParams([...params.entries()].filter(([k]) => k !== "cursor"))}`}>First page</Link>}
+          {pagination.nextCursor && <Link className="button outline" href={`/studio/videos?${nextParams}`}>Next page</Link>}
+        </div>}
       </section>
     </>);
   }
 
-  if (section === "new") return shell("", <div className="split"><div><h1>Start with an idea</h1><p className="hero-text">What should your viewer understand by the end?</p></div><IdeaForm wid={wid} defaults={workspace.defaults} /></div>);
+  if (section === "new") return shell(section, <>
+    <p className="studio-breadcrumb"><Link className="link-line" href="/studio/videos">← Back to My Videos</Link></p>
+    <div className="split"><div><h1>Start with an idea</h1><p className="hero-text">What should your viewer understand by the end?</p></div><IdeaForm wid={wid} defaults={workspace.defaults} /></div>
+  </>);
   if (!id || !steps.some(step => step.toLowerCase() === requested)) notFound();
   let project;
   try { project = await projectRepository(ctx.db, { workspaceId: wid, actorId: ctx.user.id }).get(id); } catch (error) {
@@ -186,16 +211,18 @@ export default async function StudioPage({ params, searchParams }: {
     catch (error) { if (error instanceof ApiError && ["NOT_FOUND", "VALIDATION_FAILED"].includes(error.code)) notFound(); throw error; }
   }
   const prefix = `/studio/project/${id}`;
-  return shell("", <>
+  return shell("videos", <>
+    <p className="studio-breadcrumb"><Link className="link-line" href="/studio/videos">← Back to My Videos</Link></p>
     <nav className="steps" aria-label="Create video">{steps.map(step => <Link key={step} href={`${prefix}/${step.toLowerCase()}`} aria-current={requested === step.toLowerCase() ? "page" : undefined}>{step}</Link>)}</nav>
-    <div className="studio-heading"><div><h1>{requested === "publish" ? "Review and publish" : requested === "generate" ? "Generate video" : requested === "storyboard" ? "Storyboard" : "Idea"}</h1><p className="subtle">{project.title}</p></div>
-      {requested === "idea" && <ProjectActions wid={wid} project={project} />}</div>
-    {requested === "idea" && <div className="split work-area"><IdeaForm wid={wid} defaults={workspace.defaults} project={project} /><div className="surface stack"><h2>Your brief</h2>
-      <p className="subtle">Choose a length and preview your narrator before shaping the scenes.</p><Link className="button outline" href={`${prefix}/storyboard`}>Open storyboard</Link></div></div>}
+    {requested !== "idea" && <div className="studio-heading"><div><h1>{requested === "publish" ? "Review and publish" : requested === "generate" ? "Generate video" : "Storyboard"}</h1><p className="subtle">{project.title}</p></div></div>}
+    {requested === "idea" && <IdeaForm key={id} wid={wid} defaults={workspace.defaults} project={project}>
+      <div className="surface stack"><h2>Your brief</h2><p className="subtle">Choose a length and preview your narrator before shaping the scenes.</p>
+        <Link className="button outline" href={`${prefix}/storyboard`}>Open storyboard</Link></div>
+    </IdeaForm>}
     {requested === "storyboard" && <StoryboardEditor wid={wid} project={project} initial={draft} versions={storyVersions} approved={reviewed?.approval?.decision === "approved"} />}
     {requested === "generate" && <GeneratePanel key={approved ? `${approved.id}:${approved.contentEpoch}` : id} wid={wid} pid={id}
       approved={approved ? { id: approved.id, contentEpoch: approved.contentEpoch } : undefined}
-      initial={job ? jobDTO(job) : undefined} permitted={Boolean(permitted)} preview={reviewed?.version.content.scenes[0]?.props ?? draft?.content.scenes[0]?.props} />}
+      initial={job ? jobDTO(job, ctx) : undefined} permitted={Boolean(permitted)} preview={reviewed?.version.content.scenes[0]?.props ?? draft?.content.scenes[0]?.props} />}
     {requested === "publish" && (quality ? <>
       {versions.length > 1 && <nav className="actions" aria-label="Video versions">{versions.map((version, index) =>
         <Link key={version._id.toHexString()} className="button outline" href={`${prefix}/publish?version=${version._id}`}>Version {versions.length - index}</Link>)}</nav>}

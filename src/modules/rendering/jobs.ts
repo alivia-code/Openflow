@@ -23,15 +23,27 @@ type Report = { _id: ObjectId; workspaceId: ObjectId; projectId: ObjectId; video
 export type Job = { _id: ObjectId; projectId: ObjectId; workspaceId: ObjectId; actorId: string; storyboardVersionId: ObjectId;
   content: StoryboardContent; contentEpoch: number; kind: "video"; narrationMode?: "cache" | "live"; status: "queued" | "running" | "succeeded" | "held" | "failed" | "cancelled";
   stage?: string; cancelRequested: boolean; reasonCode?: string; attempt: number; revision: number; queuedAt: Date; updatedAt: Date; resultId?: ObjectId; leaseExpiresAt?: Date };
+type DeleteJob = { _id: ObjectId; projectId: ObjectId; workspaceId: ObjectId; actorId: string; kind: "delete" | "project_delete";
+  status: "queued" | "running" | "succeeded" | "held" | "failed" | "cancelled"; stage?: string; cancelRequested: boolean;
+  reasonCode?: string; attempt: number; revision: number; queuedAt: Date; updatedAt: Date; resultId?: ObjectId; leaseExpiresAt?: Date };
 const transaction = { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } } as const;
-export function jobDTO(job: Job) {
+const videoCancelRoles = ["owner", "admin", "editor"];
+type JobActor = { user: { id: string }; membership: { role: string } };
+
+function canCancelVideo(job: Job | DeleteJob, actor: JobActor) {
+  return job.kind === "video" && videoCancelRoles.includes(actor.membership.role)
+    && (actor.membership.role !== "editor" || actor.user.id === job.actorId);
+}
+
+export function jobDTO(job: Job | DeleteJob, actor: JobActor) {
   return {
-    id: job._id.toHexString(), kind: job.kind, projectId: job.projectId.toHexString(), status: job.status, cancelRequested: job.cancelRequested,
+    id: job._id.toHexString(), kind: job.kind === "project_delete" ? "delete" : job.kind,
+    projectId: job.projectId.toHexString(), status: job.status, cancelRequested: job.cancelRequested,
     stage: job.stage, progressPct: null, attempt: job.attempt, revision: job.revision, reasonCode: job.reasonCode,
     queuedAt: job.queuedAt.toISOString(), updatedAt: job.updatedAt.toISOString(),
     statusUrl: `/api/v1/workspaces/${job.workspaceId}/jobs/${job._id}`,
-    allowedActions: ["queued", "running"].includes(job.status) && !job.cancelRequested ? ["cancel"] : [],
-    result: job.resultId ? { kind: "video", videoVersionId: job.resultId.toHexString() } : undefined,
+    allowedActions: canCancelVideo(job, actor) && ["queued", "running"].includes(job.status) && !job.cancelRequested ? ["cancel"] : [],
+    result: job.kind === "video" && job.status === "succeeded" && job.resultId ? { kind: "video", videoVersionId: job.resultId.toHexString() } : undefined,
   };
 }
 export function videoDTO(video: Video) {
@@ -67,15 +79,15 @@ export async function admitVideo(ctx: WorkspaceContext, projectId: ObjectId, inp
   const jobs = ctx.db.collection<Job>("jobs");
   return ctx.db.client.withSession(session => session.withTransaction(async () => {
     await workspaceAuthority(ctx.db, ctx.user.id, ctx.workspaceId, session, ["owner", "admin", "editor"]);
-    const binding = await bind(ctx.db, session, `${ctx.workspaceId}/${projectId}`, ctx.user.id, "video.generate", key, input);
-    if (binding.resultId) {
-      const previous = await jobs.findOne({ ...scope, _id: binding.resultId }, { session });
-      if (!previous) throw new ApiError("NOT_FOUND");
-      return jobDTO(previous);
-    }
     const projects = ctx.db.collection<Project>("projects");
     const project = await projects.findOne(filter, { session });
     if (!project) throw new ApiError("NOT_FOUND");
+    const binding = await bind(ctx.db, session, `${ctx.workspaceId}/${projectId}`, ctx.user.id, "video.generate", key, input);
+    if (binding.resultId) {
+      const previous = await jobs.findOne({ ...scope, _id: binding.resultId, kind: "video" }, { session });
+      if (!previous) throw new ApiError("NOT_FOUND");
+      return jobDTO(previous, ctx);
+    }
     const storyboardVersionId = new ObjectId(input.storyboardVersionId);
     if (project.activeGenerationJobId || project.status === "archived" || project.contentEpoch !== input.expectedContentEpoch
       || !project.currentStoryboardVersionId?.equals(storyboardVersionId)) throw new ApiError("INVALID_STATE");
@@ -86,7 +98,7 @@ export async function admitVideo(ctx: WorkspaceContext, projectId: ObjectId, inp
     const content = storyboardContentSchema.parse(version.content);
     if (storyboardIssues(content).some(issue => issue.severity === "critical")) throw new ApiError("INVALID_STATE");
     const narrationMode = isCacheStoryboard(content) ? "cache" : "live";
-    if (await jobs.findOne({ workspaceId: ctx.workspaceId, status: { $in: ["queued", "running"] } }, { session })) throw new ApiError("INVALID_STATE");
+    if (await jobs.findOne({ workspaceId: ctx.workspaceId, kind: "video", status: { $in: ["queued", "running"] } }, { session })) throw new ApiError("INVALID_STATE");
     const now = new Date();
     const _id = new ObjectId();
     if (narrationMode === "live") {
@@ -102,36 +114,48 @@ export async function admitVideo(ctx: WorkspaceContext, projectId: ObjectId, inp
     await jobs.insertOne(job, { session });
     await projects.updateOne(filter, { $set: { status: "generating", activeGenerationJobId: _id, updatedAt: now }, $inc: { revision: 1 } }, { session });
     await binding.record(_id);
-    return jobDTO(job);
+    return jobDTO(job, ctx);
   }, transaction));
 }
 
 export async function findScopedJob(ctx: WorkspaceContext, id: string) {
   const _id = new ObjectId(validate(objectIdSchema, id));
-  const job = await ctx.db.collection<Job>("jobs").findOne({ _id, workspaceId: ctx.workspaceId });
+  const job = await ctx.db.collection<Job | DeleteJob>("jobs").findOne({ _id, workspaceId: ctx.workspaceId, kind: { $in: ["video", "delete", "project_delete"] } });
   if (!job) throw new ApiError("NOT_FOUND");
+  if (job.kind !== "video" && !["owner", "admin"].includes(ctx.membership.role)) throw new ApiError("FORBIDDEN");
+  if (job.kind === "video" && !await ctx.db.collection<Project>("projects").findOne({ _id: job.projectId, workspaceId: ctx.workspaceId, deletedAt: null })) {
+    throw new ApiError("NOT_FOUND");
+  }
   return job;
 }
 
-export async function cancelVideo(ctx: WorkspaceContext, id: string, revision: number) {
+export async function cancelVideo(ctx: WorkspaceContext, id: string, revision: number, key: string) {
   return ctx.db.client.withSession(session => session.withTransaction(async () => {
-    await workspaceAuthority(ctx.db, ctx.user.id, ctx.workspaceId, session, ["owner", "admin", "editor"]);
+    const { membership } = await workspaceAuthority(ctx.db, ctx.user.id, ctx.workspaceId, session, videoCancelRoles);
     const jobs = ctx.db.collection<Job>("jobs");
-    const filter = { _id: new ObjectId(validate(objectIdSchema, id)), workspaceId: ctx.workspaceId };
+    const filter = { _id: new ObjectId(validate(objectIdSchema, id)), workspaceId: ctx.workspaceId, kind: "video" as const };
     const job = await jobs.findOne(filter, { session });
     if (!job) throw new ApiError("NOT_FOUND");
+    const projects = ctx.db.collection<Project>("projects");
+    const projectFilter = { _id: job.projectId, workspaceId: ctx.workspaceId, deletedAt: null };
+    if (!await projects.findOne(projectFilter, { session })) throw new ApiError("NOT_FOUND");
+    const actor = { user: ctx.user, membership };
+    if (!canCancelVideo(job, actor)) throw new ApiError("FORBIDDEN");
+    const binding = await bind(ctx.db, session, `${ctx.workspaceId}/${job._id}`, ctx.user.id, "video.cancel", key, { revision });
+    if (binding.resultId) return jobDTO(job, actor);
     if (job.revision !== revision) throw new ApiError("REVISION_CONFLICT", { currentRevision: job.revision });
-    if (!["queued", "running"].includes(job.status)) throw new ApiError("INVALID_STATE");
+    if (job.cancelRequested || !["queued", "running"].includes(job.status)) throw new ApiError("INVALID_STATE");
     const now = new Date();
     const updated = await jobs.findOneAndUpdate(filter, {
       $set: { cancelRequested: true, updatedAt: now, ...(job.status === "queued" ? { status: "cancelled" as const } : {}) }, $inc: { revision: 1 },
     }, { session, returnDocument: "after" });
     if (job.status === "queued") {
       await releaseUnusedNarrationReservation(ctx.db, job._id, session);
-      await ctx.db.collection("projects").updateOne({ _id: job.projectId, workspaceId: ctx.workspaceId, activeGenerationJobId: job._id },
+      await projects.updateOne({ ...projectFilter, activeGenerationJobId: job._id },
         { $unset: { activeGenerationJobId: "" }, $set: { status: "storyboard_ready", updatedAt: now }, $inc: { revision: 1 } }, { session });
     }
-    return jobDTO(updated!);
+    await binding.record(job._id);
+    return jobDTO(updated!, actor);
   }, transaction));
 }
 
@@ -150,6 +174,9 @@ export async function approveVideo(ctx: WorkspaceContext, projectId: ObjectId, v
   const scope = { workspaceId: ctx.workspaceId, projectId };
   return ctx.db.client.withSession(session => session.withTransaction(async () => {
     await workspaceAuthority(ctx.db, ctx.user.id, ctx.workspaceId, session, ["owner", "admin", "reviewer"]);
+    const projects = ctx.db.collection<Project>("projects");
+    const project = await projects.findOne({ workspaceId: ctx.workspaceId, _id: projectId, deletedAt: null }, { session });
+    if (!project) throw new ApiError("NOT_FOUND");
     const binding = await bind(ctx.db, session, `${ctx.workspaceId}/${projectId}/${targetId}`, ctx.user.id, "video.approval", key, input);
     const approvals = ctx.db.collection("approvals");
     if (binding.resultId) {
@@ -157,12 +184,10 @@ export async function approveVideo(ctx: WorkspaceContext, projectId: ObjectId, v
       if (!previous) throw new ApiError("NOT_FOUND");
       return { id: previous._id.toHexString(), decision: previous.decision };
     }
-    const projects = ctx.db.collection<Project>("projects");
-    const project = await projects.findOne({ workspaceId: ctx.workspaceId, _id: projectId, deletedAt: null }, { session });
     const videos = ctx.db.collection<Video>("videoVersions");
     const video = await videos.findOne({ ...scope, _id: targetId }, { session });
     const report = await ctx.db.collection<Report>("qualityReports").findOne({ ...scope, videoVersionId: targetId, _id: video?.governingQualityReportId }, { session });
-    if (!project || !video || !report) throw new ApiError("NOT_FOUND");
+    if (!video || !report) throw new ApiError("NOT_FOUND");
     if (!project.latestVideoVersionId?.equals(targetId) || project.activeGenerationJobId || project.status === "archived"
       || project.contentEpoch !== video.contentEpoch || input.expectedContentEpoch !== video.contentEpoch
       || input.expectedVideoHash !== video.sha256 || input.qualityReportId !== report._id.toHexString() || input.qualityReportHash !== report.hash

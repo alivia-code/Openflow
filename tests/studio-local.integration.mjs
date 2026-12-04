@@ -7,7 +7,7 @@ import { getAuth } from "../src/modules/identity/auth.ts";
 import { mongo } from "../src/infrastructure/mongo/connection.ts";
 import { meta } from "../src/modules/identity/workspace.ts";
 import { approvedScript } from "../src/narration/gemini.mjs";
-import { verifyStoryboardNavigation } from "./studio-navigation.browser.mjs";
+import { verifyIdeaNavigation, verifyStoryboardNavigation } from "./studio-navigation.browser.mjs";
 
 const base = process.env.BETTER_AUTH_URL;
 assert.ok(/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base ?? ""));
@@ -138,6 +138,9 @@ try {
   await json(root + "/projects", 409, { ...original, body: { ...original.body, title: "Other title" } });
   const listing = await json(root + "/projects?q=How", 200);
   assert.equal(listing[0].id, project.id);
+  const badLibraryLink = await call("/studio/videos?status=outdated", { redirect: "manual" });
+  assert.equal(badLibraryLink.status, 307);
+  assert.equal(badLibraryLink.headers.get("Location"), "/studio/videos");
   const path = root + "/projects/" + project.id;
   const narration = [
     "A short walk can fit into a busy day. Start by choosing a time you already know well. You might walk after breakfast, after lunch, or after you get home. Pick a time that feels easy to remember, and keep your shoes by the door.",
@@ -157,14 +160,31 @@ try {
   const snapshot = await json(path + "/storyboard/versions", 201, post({ draftRevision: draft.revision }));
   const approval = await json(path + `/storyboard/versions/${snapshot.id}/approve`, 201, post({ expectedContentEpoch: snapshot.contentEpoch, decision: "approved" }));
   assert.equal(approval.targetHash, snapshot.contentHash);
+  assert.equal((await json(path + "/storyboard/versions", 201, post({ draftRevision: draft.revision }))).id, snapshot.id);
+  assert.equal((await json(path + "/storyboard/versions", 200)).length, 1);
+  await json(path + `/storyboard/versions/${snapshot.id}/approve/extra`, 404, post({ expectedContentEpoch: snapshot.contentEpoch, decision: "approved" }));
   const copied = await json(path + "/duplicate", 201, post({ title: "Independent copy" }));
   assert.notEqual(copied.id, project.id);
   assert.equal(copied.currentStoryboardVersionId, undefined);
   const copiedPath = root + "/projects/" + copied.id;
+  const workspaceId = new ObjectId(workspace.id);
+  const copiedId = new ObjectId(copied.id);
+  const posts = db.collection("publishRecords");
+  const scheduledAt = new Date(Date.now() + 600_000);
+  const scheduled = await posts.insertOne({ workspaceId, projectId: copiedId, scheduledAt, status: "scheduled", revision: 1 });
   const archived = await json(copiedPath + "/archive", 200, { ...post({}), revision: copied.revision });
   assert.equal(archived.status, "archived");
   const restored = await json(copiedPath + "/restore", 200, { ...post({}), revision: archived.revision });
   assert.equal(restored.status, "draft");
+  const archivedPost = await posts.findOne({ _id: scheduled.insertedId });
+  assert.equal(archivedPost.status, "held");
+  assert.equal(archivedPost.revision, 2);
+  assert.deepEqual(archivedPost.scheduledAt, scheduledAt);
+  const affectedPost = await posts.insertOne({ workspaceId, projectId: copiedId, scheduledAt, status: "ready", revision: 1 });
+  const renamed = await json(copiedPath, 200, { method: "PATCH", revision: restored.revision, body: { title: "Renamed independent copy" } });
+  assert.equal((await posts.findOne({ _id: affectedPost.insertedId })).status, "ready");
+  await json(copiedPath, 200, { method: "PATCH", revision: renamed.revision, body: { brief: "A material change to the copied project." } });
+  assert.equal((await posts.findOne({ _id: affectedPost.insertedId })).status, "held");
   const copiedDraft = await json(copiedPath + "/storyboard/draft", 200);
   const copiedSnapshot = await json(copiedPath + "/storyboard/versions", 201, post({ draftRevision: copiedDraft.revision }));
   assert.equal((await json(copiedPath + "/storyboard/versions", 200))[0].id, copiedSnapshot.id);
@@ -173,24 +193,103 @@ try {
     { ...post({}), revision: copiedDraft.revision });
   assert.equal(restoredDraft.revision, copiedDraft.revision + 1);
   assert.equal(restoredDraft.baseVersionId, copiedSnapshot.id);
+  const currentCopied = await json(copiedPath, 200);
+  const deleteRequest = { method: "DELETE", body: { confirmation: true }, revision: currentCopied.revision, key: randomUUID() };
+  await json(copiedPath, 401, { ...deleteRequest, authenticated: false });
+  await json(root + "/projects/" + new ObjectId(), 404, deleteRequest);
+  await json(copiedPath, 422, { ...deleteRequest, body: {} });
+  assert.equal((await json(copiedPath, 403, deleteRequest)).error.code, "FEATURE_NOT_AVAILABLE");
+  const fixture = { workspaceId, projectId: copiedId, actorId: user.id, attempt: 0, revision: 1,
+    cancelRequested: false, queuedAt: new Date(), updatedAt: new Date() };
+  const jobs = db.collection("jobs");
+  const held = new ObjectId();
+  await jobs.insertOne({ ...fixture, _id: held, kind: "video", status: "held", reasonCode: "PROVIDER_CHARGE_UNCERTAIN" });
+  assert.equal((await json(copiedPath, 403, deleteRequest)).error.code, "FEATURE_NOT_AVAILABLE");
+  assert.deepEqual(await json(copiedPath, 200), currentCopied);
+  assert.equal(await db.collection("deletionJournal").countDocuments({ workspaceId, targetId: copiedId }), 0);
+  assert.equal(await db.collection("requestBindings").countDocuments({ scopeKey: `${workspaceId}/${copiedId}`, operation: "project.delete" }), 0);
+  assert.equal(await jobs.countDocuments({ workspaceId, projectId: copiedId }), 1);
+  const preserved = await jobs.findOne({ _id: held });
+  assert.equal(preserved.status, "held");
+  assert.equal(preserved.reasonCode, "PROVIDER_CHARGE_UNCERTAIN");
+  const hiddenPost = await posts.insertOne({ workspaceId, projectId: copiedId, scheduledAt, status: "scheduled", revision: 1,
+    metadata: { caption: "Private fixture caption" } });
+  try {
+    await db.collection("projects").updateOne({ _id: copiedId }, { $set: { deletedAt: new Date() } });
+    await json(root + "/jobs/" + held, 404);
+    const current = await json(root + "/dashboard", 200);
+    assert.ok(!current.activeJobs.some(job => job.id === held.toHexString()));
+    assert.equal(current.counts.scheduled, 0);
+    assert.deepEqual(current.upcomingPosts, []);
+    const calendar = await call("/studio/calendar");
+    assert.equal(calendar.status, 200);
+    assert.doesNotMatch(await calendar.text(), /Private fixture caption/);
+  } finally {
+    await db.collection("projects").updateOne({ _id: copiedId }, { $unset: { deletedAt: "" } });
+    await posts.deleteOne({ _id: hiddenPost.insertedId });
+  }
   await json("/api/v1/workspaces/" + "1234567890abcdef12345678" + "/projects/" + project.id, 404);
   assert.equal((await call(`/studio/project/${project.id}/storyboard`)).status, 200);
   assert.equal((await call(`/studio/project/${project.id}/generate`)).status, 200);
   console.log("Local account verification, password recovery, session, onboarding, private project and storyboard checks passed.");
 
   if (process.argv.includes("--review-fixes")) {
+    const legacyDelete = new ObjectId();
+    await jobs.insertOne({ ...fixture, _id: legacyDelete, kind: "project_delete", status: "queued" });
+    const deleteStatus = root + "/jobs/" + legacyDelete;
+    const deleteJob = await json(deleteStatus, 200);
+    assert.equal(deleteJob.kind, "delete");
+    assert.deepEqual(deleteJob.allowedActions, []);
+    await json(deleteStatus + "/cancel", 404, { ...post({}), revision: 1 });
+    const membership = { workspaceId, userId: user.id };
+    await db.collection("memberships").updateOne(membership, { $set: { role: "editor" } });
+    try {
+      assert.equal((await json(copiedPath, 403, deleteRequest)).error.code, "FORBIDDEN");
+      await json(deleteStatus, 403);
+      await json(deleteStatus + "/cancel", 404, { ...post({}), revision: 1 });
+    } finally {
+      await db.collection("memberships").updateOne(membership, { $set: { role: "owner" } });
+    }
+    assert.equal((await jobs.findOne({ _id: legacyDelete })).status, "queued");
+    assert.ok(!(await json(root + "/dashboard", 200)).activeJobs.some(job => job.id === legacyDelete.toHexString()));
+    const first = await json(path + "/generate", 202, post({ storyboardVersionId: snapshot.id, expectedContentEpoch: snapshot.contentEpoch }));
+    assert.equal(first.status, "queued", "A queued deletion must not block cache-only generation admission");
+    await db.collection("memberships").updateOne(membership, { $set: { role: "editor" } });
+    try {
+      assert.deepEqual((await json(first.statusUrl, 200)).allowedActions, ["cancel"]);
+      await jobs.updateOne({ _id: new ObjectId(first.id) }, { $set: { actorId: "different-editor" } });
+      assert.deepEqual((await json(first.statusUrl, 200)).allowedActions, []);
+      await json(first.statusUrl + "/cancel", 403, { ...post({}), revision: first.revision });
+    } finally {
+      await db.collection("memberships").updateOne(membership, { $set: { role: "owner" } });
+    }
+    const cancelRequest = { ...post({}), revision: first.revision };
+    const cancelled = await json(first.statusUrl + "/cancel", 200, cancelRequest);
+    assert.equal(cancelled.status, "cancelled");
+    assert.deepEqual(await json(first.statusUrl + "/cancel", 200, cancelRequest), cancelled);
+    assert.equal((await json(first.statusUrl + "/cancel", 409, { ...cancelRequest, revision: cancelled.revision })).error.code, "IDEMPOTENCY_KEY_REUSED");
+
     const generation = `/studio/project/${project.id}/generate`;
     const oldJob = new ObjectId();
     const now = new Date();
     await db.collection("jobs").insertOne({ _id: oldJob, resultId: oldJob, projectId: new ObjectId(project.id),
       workspaceId: new ObjectId(workspace.id), kind: "video", storyboardVersionId: new ObjectId(snapshot.id),
       contentEpoch: snapshot.contentEpoch, status: "succeeded", attempt: 1, revision: 2, queuedAt: now, updatedAt: now });
+    await db.collection("videoVersions").insertMany([
+      { _id: oldJob, projectId: new ObjectId(project.id), workspaceId, kind: "video", createdAt: now },
+      { workspaceId: new ObjectId(), projectId: new ObjectId(), kind: "video", createdAt: now },
+    ]);
+    assert.equal((await json(root + "/dashboard", 200)).usage.rendersUsed, 1);
     let page = await (await call(generation)).text();
     assert.ok(page.includes(`/publish?version=${oldJob}`), "Review links directly to the completed version");
     assert.doesNotMatch(page, /<button[^>]*>Generate video<\/button>/);
 
     content.scenes[0].props.heading = "A new title reveal";
+    const queuedPost = await posts.insertOne({ workspaceId, projectId: new ObjectId(project.id), scheduledAt, status: "ready", revision: 1 });
     const changed = await json(path + "/storyboard/draft", 200, { method: "PATCH", revision: draft.revision, body: { content } });
+    const heldPost = await posts.findOne({ _id: queuedPost.insertedId });
+    assert.equal(heldPost.status, "held");
+    assert.deepEqual(heldPost.scheduledAt, scheduledAt);
     const next = await json(path + "/storyboard/versions", 201, post({ draftRevision: changed.revision }));
     await json(path + `/storyboard/versions/${next.id}/approve`, 201, post({ expectedContentEpoch: next.contentEpoch, decision: "approved" }));
     page = await (await call(generation)).text();
@@ -199,6 +298,7 @@ try {
     console.log("Generation shows the exact approved storyboard's job and allows a new approved version to generate.");
     if (process.env.OPENFLOW_TEST_CHROMIUM) {
       await verifyStoryboardNavigation(process.env.OPENFLOW_TEST_CHROMIUM, base, cookie, project.id, () => json(path + "/storyboard/draft", 200));
+      await verifyIdeaNavigation(process.env.OPENFLOW_TEST_CHROMIUM, base, cookie, project.id, () => json(path, 200));
     }
   }
 

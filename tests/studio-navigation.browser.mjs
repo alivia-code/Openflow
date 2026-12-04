@@ -5,7 +5,7 @@ import { mkdtemp } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function verifyStoryboardNavigation(binary, base, cookies, projectId, readDraft) {
+async function withStudioBrowser(binary, base, cookies, check) {
   const profile = await mkdtemp(resolve(".cache/storyboard-navigation-"));
   const browser = spawn(binary, ["--no-sandbox", "--disable-gpu", "--disable-background-networking", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"],
     { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
@@ -57,6 +57,16 @@ export async function verifyStoryboardNavigation(binary, base, cookies, projectI
       const separator = pair.indexOf("=");
       return { url: base, name: pair.slice(0, separator), value: pair.slice(separator + 1) };
     }) });
+    await check({ send, evaluate, until });
+  } finally {
+    socket?.close();
+    if (browser.exitCode === null) browser.kill();
+    await closed;
+  }
+}
+
+export async function verifyStoryboardNavigation(binary, base, cookies, projectId, readDraft) {
+  return withStudioBrowser(binary, base, cookies, async ({ send, evaluate, until }) => {
     const path = `/studio/project/${projectId}`;
     await send("Page.navigate", { url: base + path + "/storyboard" });
     await until(() => evaluate("Boolean(document.querySelector('textarea') && Object.hasOwn(document.querySelector('textarea'), 'value'))"), "Editor did not hydrate");
@@ -106,9 +116,54 @@ export async function verifyStoryboardNavigation(binary, base, cookies, projectI
     await evaluate(`window.fetch = window.originalFetch; document.querySelector('.steps a[href$="/storyboard"]').click()`);
     await until(() => evaluate(`document.querySelector('textarea')?.value === ${JSON.stringify(recovery)}`), "The unsaved narration was not recovered on return");
     console.log("Chromium verified saves before navigation, retry after a failed save, and draft recovery after a failed Browser Back save.");
-  } finally {
-    socket?.close();
-    if (browser.exitCode === null) browser.kill();
-    await closed;
-  }
+  });
+}
+
+export async function verifyIdeaNavigation(binary, base, cookies, projectId, readProject) {
+  return withStudioBrowser(binary, base, cookies, async ({ send, evaluate, until }) => {
+    const path = `/studio/project/${projectId}`;
+    const firstBrief = "Save these project details before opening the storyboard.";
+    const secondBrief = "Archive the project using the revision from this autosave.";
+    const selectBrief = "document.querySelector('[name=brief]').focus(); document.querySelector('[name=brief]').select()";
+    await send("Page.navigate", { url: base + path + "/idea" });
+    await until(() => evaluate("Boolean(document.querySelector('[name=brief]') && Object.hasOwn(document.querySelector('[name=brief]'), 'value'))"), "Idea did not hydrate");
+    await evaluate(`window.originalFetch = window.fetch; window.fetch = (input, init) => init?.method === 'PATCH'
+      && String(input).endsWith(${JSON.stringify("/projects/" + projectId)})
+      ? Promise.resolve(new Response('{}', {status: 503})) : window.originalFetch(input, init); ${selectBrief}`);
+    await send("Input.insertText", { text: firstBrief });
+    await evaluate("document.querySelector('.work-area a[href$=\"/storyboard\"]').click()");
+    await until(() => evaluate("document.querySelector('.autosave-status')?.textContent === 'Save failed'"), "Idea did not show the save failure");
+    assert.equal(await evaluate("location.pathname"), path + "/idea");
+    assert.equal(await evaluate("document.querySelector('[name=brief]').value"), firstBrief);
+    await evaluate("window.fetch = window.originalFetch; document.querySelector('.work-area a[href$=\"/storyboard\"]').click()");
+    await until(() => evaluate(`location.pathname === ${JSON.stringify(path + "/storyboard")}`), "Idea did not advance after retry");
+    assert.equal((await readProject()).brief, firstBrief);
+
+    await evaluate("document.querySelector('.steps a[href$=\"/idea\"]').click()");
+    await until(() => evaluate(`document.querySelector('[name=brief]')?.value === ${JSON.stringify(firstBrief)}`), "Saved Idea did not reopen");
+    await evaluate(selectBrief);
+    await send("Input.insertText", { text: secondBrief });
+    await until(async () => (await readProject()).brief === secondBrief, "Idea autosave did not persist the edit");
+    await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Archive').click()");
+    await until(async () => (await readProject()).status === "archived", "Archive did not use the post-autosave revision");
+    await until(() => evaluate("[...document.querySelectorAll('button')].some(button => button.textContent === 'Restore' && !button.disabled)"), "Restore did not become available");
+    await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Restore').click()");
+    await until(async () => (await readProject()).status === "draft", "Restore did not use the post-archive revision");
+    assert.equal((await readProject()).brief, secondBrief);
+    await until(() => evaluate("!document.querySelector('[name=brief]').disabled"), "Restored idea did not become editable");
+    const signOutBrief = "Keep the editor open if the final save fails during sign-out.";
+    await evaluate(`window.fetch = (input, init) => {
+      if (String(input).endsWith('/sign-out')) window.signOutAttempted = true;
+      if (init?.method === 'PATCH' && String(input).endsWith(${JSON.stringify("/projects/" + projectId)})) {
+        return Promise.resolve(new Response('{}', {status: 503}));
+      }
+      return window.originalFetch(input, init);
+    }; ${selectBrief}`);
+    await send("Input.insertText", {text:signOutBrief});
+    await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent === 'Sign out').click()");
+    await until(() => evaluate("document.body.textContent.includes('Save your edits before signing out.')"), "Sign-out did not report failed save");
+    assert.equal(await evaluate("Boolean(window.signOutAttempted)"), false);
+    assert.equal(await evaluate("document.querySelector('[name=brief]').value"), signOutBrief);
+    console.log("Chromium verified Idea navigation, archive and restore revision handoff, and sign-out protection after a failed save.");
+  });
 }

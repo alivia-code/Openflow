@@ -6,6 +6,7 @@ import { objectIdSchema, pageInputSchema, projectBounds, projectStatuses } from 
 import { meta, workspaceAuthority, type WorkspaceContext } from "../identity/workspace.ts";
 import { bind } from "./binding.ts";
 import { detail, type Project } from "./repository.ts";
+import { holdPendingPublications } from "./publications.ts";
 
 const querySchema = pageInputSchema.extend({
   q: z.string().trim().max(100).optional(),
@@ -62,6 +63,16 @@ export async function listProjects(ctx: WorkspaceContext, parameters: URLSearchP
 }
 
 export const duplicateSchema = z.strictObject({ title: z.string().trim().min(1).max(projectBounds.title).optional() });
+export const deleteSchema = z.strictObject({ confirmation: z.literal(true) });
+
+async function hasActiveWork(ctx: WorkspaceContext, projectId: ObjectId, session: import("mongodb").ClientSession) {
+  const scope = { workspaceId: ctx.workspaceId, projectId };
+  const activeJob = await ctx.db.collection("jobs").findOne({ ...scope, status: { $in: ["queued", "running", "held"] } },
+    { session, projection: { _id: 1 } });
+  if (activeJob) return true;
+  return Boolean(await ctx.db.collection("publishRecords").findOne({ ...scope, status: { $in: ["publishing", "uncertain"] } },
+    { session, projection: { _id: 1 } }));
+}
 
 export function projectLifecycle(ctx: WorkspaceContext, projectId: string, change:
   { kind: "archive" | "restore"; revision: number } | { kind: "duplicate"; key: string; title?: string }) {
@@ -94,11 +105,13 @@ export function projectLifecycle(ctx: WorkspaceContext, projectId: string, chang
     }
     if (project.revision !== change.revision) throw new ApiError("REVISION_CONFLICT", { currentRevision: project.revision });
     if (project.activeGenerationJobId || (project.status === "archived") === (change.kind === "archive")) throw new ApiError("INVALID_STATE");
+    if (change.kind === "archive" && await hasActiveWork(ctx, id, session)) throw new ApiError("INVALID_STATE");
     const result = await projects.findOneAndUpdate(scope, change.kind === "archive"
       ? { $set: { status: "archived", updatedAt: now, archivedAt: now }, $inc: { revision: 1, contentEpoch: 1 } }
       : { $set: { status: "draft", updatedAt: now }, $unset: { archivedAt: "" }, $inc: { revision: 1 } },
     { session, returnDocument: "after" });
     if (!result) throw new ApiError("NOT_FOUND");
+    if (change.kind === "archive") await holdPendingPublications(ctx.db, ctx.workspaceId, id, session, now);
     return detail(result);
   }, { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } }));
 }

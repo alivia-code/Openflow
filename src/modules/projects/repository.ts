@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { bind, hash } from "./binding.ts";
 import { geminiModel, geminiStyle, geminiVoices } from "../../narration/gemini.mjs";
 import { storyboardContentSchema, storyboardIssues } from "../../shared/storyboard.ts";
+import { holdPendingPublications } from "./publications.ts";
 
 type Settings = z.infer<typeof projectSettingsSchema>;
 export type Project = {
@@ -28,6 +29,14 @@ export type Project = {
   activeGenerationJobId?: ObjectId;
   seriesIdeaId?: ObjectId;
 };
+
+export function visibleProjectStages(workspaceId: ObjectId) {
+  return [
+    { $lookup: { from: "projects", localField: "projectId", foreignField: "_id", as: "visibleProject",
+      pipeline: [{ $match: { workspaceId, deletedAt: null } }, { $project: { _id: 1 } }] } },
+    { $match: { "visibleProject.0": { $exists: true } } },
+  ];
+}
 
 export function detail(project: Project) {
   return {
@@ -135,6 +144,7 @@ export function projectRepository(db: Db, scope: { workspaceId: string; actorId:
           $inc: { revision: 1, contentEpoch: changed ? 1 : 0 },
         }, { returnDocument: "after", session });
         if (!project) throw new ApiError("INVALID_STATE");
+        if (changed) await holdPendingPublications(db, workspaceId, current._id, session, updatedAt);
         return detail(project);
       });
     },

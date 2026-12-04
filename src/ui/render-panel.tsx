@@ -28,6 +28,7 @@ export function GeneratePanel({ wid, pid, approved, initial, permitted, preview 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const key = useRef<string | null>(null);
+  const cancelKey = useRef<{ id: string; revision: number; value: string } | null>(null);
   const router = useRouter();
   const active = job?.status === "running" || job?.status === "queued";
   const path = `/workspaces/${wid}`;
@@ -59,7 +60,10 @@ export function GeneratePanel({ wid, pid, approved, initial, permitted, preview 
     if (!job) return;
     setBusy(true); setError("");
     try {
-      const update = await studioRequest<JobView>(`${path}/jobs/${job.id}/cancel`, { method: "POST", revision: job.revision, body: {} });
+      if (cancelKey.current?.id !== job.id || cancelKey.current.revision !== job.revision) {
+        cancelKey.current = { id: job.id, revision: job.revision, value: crypto.randomUUID() };
+      }
+      const update = await studioRequest<JobView>(`${path}/jobs/${job.id}/cancel`, { method: "POST", revision: job.revision, key: cancelKey.current.value, body: {} });
       setJob(update);
       if (update.status === "cancelled") { key.current = null; router.refresh(); }
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not cancel this video."); }

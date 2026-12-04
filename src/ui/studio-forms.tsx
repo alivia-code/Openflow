@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
-import { authRequest, studioRequest } from "./client-api";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { authRequest, studioRequest, StudioRequestError } from "./client-api";
 import { PasswordInput } from "./password-input";
 import { MediaPlayer } from "./media-player";
+import { saveBeforeSignOut, useDraftNavigation } from "./draft-navigation";
 import type { projectSettingsSchema, workspaceDefaultsSchema } from "../shared/validation";
 
 type Defaults = ReturnType<typeof workspaceDefaultsSchema.parse>;
@@ -18,78 +19,208 @@ const voiceOptions = [
 
 export function SignOut() {
   const [error, setError] = useState("");
-  return <><button className="text-button" onClick={async () => {
-    try { await authRequest("sign-out", {}); window.location.replace("/access"); }
-    catch { setError("Sign-out failed. Try again."); }
+  const [busy, setBusy] = useState(false);
+  return <><button className="text-button" disabled={busy} onClick={async () => {
+    setBusy(true);
+    setError("");
+    try {
+      try { await saveBeforeSignOut(); }
+      catch { setError("Save your edits before signing out."); return; }
+      await authRequest("sign-out", {});
+      window.location.replace("/access");
+    } catch { setError("Sign-out failed. Try again."); }
+    finally { setBusy(false); }
   }}>Sign out</button>{error && <span role="alert">{error}</span>}</>;
 }
 
-export function IdeaForm({ wid, defaults, project }: { wid: string; defaults: Defaults; project?: StudioProject }) {
+type IdeaDraft = { title: string; brief: string; settings: Pick<Settings, "voiceKey" | "durationSec"> };
+
+export function IdeaForm({ wid, defaults, project, children }: {
+  wid: string; defaults: Defaults; project?: StudioProject; children?: ReactNode;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [voice, setVoice] = useState(project?.settings.voiceKey ?? defaults.voiceKey);
+  const [draft, setDraft] = useState<IdeaDraft>(() => ({
+    title: project?.title ?? "", brief: project?.brief ?? "",
+    settings: { voiceKey: project?.settings.voiceKey ?? defaults.voiceKey, durationSec: project?.settings.durationSec ?? defaults.durationSec },
+  }));
+  const [latest, setLatest] = useState(project);
   const [listen, setListen] = useState(false);
+  const [saveState, setSaveState] = useState<"Saved" | "Unsaved changes" | "Saving…" | "Save failed" | "Conflict">("Saved");
   const create = useRef<{ signature: string; key: string } | null>(null);
-  const locked = Boolean(project && (project.status === "archived" || project.activeGenerationJobId));
+  const revision = useRef(project?.revision ?? 1);
+  const pending = useRef(draft);
+  const saved = useRef(JSON.stringify(draft));
+  const inFlight = useRef<Promise<void> | null>(null);
+  const current = latest && project && latest.revision >= project.revision ? latest : project;
+  const collection = `/workspaces/${wid}/projects`;
+  const path = project ? `${collection}/${project.id}` : undefined;
+  const conflict = saveState === "Conflict";
+  const locked = Boolean(current && (current.status === "archived" || current.activeGenerationJobId));
+
+  const savePending = useCallback(async () => {
+    if (!path) return;
+    while (inFlight.current) await inFlight.current;
+    const value = pending.current;
+    const signature = JSON.stringify(value);
+    if (signature === saved.current) { setSaveState("Saved"); return; }
+    setSaveState("Saving…");
+    setMessage("");
+    const request = (async () => {
+      const updated = await studioRequest<StudioProject>(path, {
+        method: "PATCH", revision: revision.current,
+        body: { ...value, title: value.title.trim(), brief: value.brief.trim() },
+      });
+      revision.current = updated.revision;
+      saved.current = signature;
+      setLatest(updated);
+      setSaveState(signature === JSON.stringify(pending.current) ? "Saved" : "Unsaved changes");
+    })();
+    inFlight.current = request;
+    try {
+      await request;
+    } catch (error) {
+      const stale = error instanceof StudioRequestError && error.status === 409;
+      setSaveState(stale ? "Conflict" : "Save failed");
+      setMessage(stale ? "This project changed elsewhere. Copy your unsaved edits before reloading."
+        : error instanceof Error ? error.message : "Unable to save this project.");
+      throw error;
+    } finally {
+      inFlight.current = null;
+    }
+  }, [path]);
+
+  const flush = useCallback(async () => {
+    do { await savePending(); }
+    while (JSON.stringify(pending.current) !== saved.current);
+  }, [savePending]);
+
+  useEffect(() => {
+    if (!path || locked || busy || saveState !== "Unsaved changes" || !draft.title.trim() || !draft.brief.trim()) return;
+    const timer = setTimeout(() => void flush().catch(() => undefined), 650);
+    return () => clearTimeout(timer);
+  }, [path, locked, busy, saveState, draft, flush]);
+
+  const restorePending = useCallback((value: IdeaDraft, stale: boolean) => {
+    pending.current = value;
+    setDraft(value);
+    setSaveState(stale ? "Conflict" : "Unsaved changes");
+    if (stale) setMessage("This project changed elsewhere. Copy your unsaved edits before reloading.");
+  }, []);
+  useDraftNavigation({ scope: path ? path + "/idea" : undefined, pending, saved, revision, inFlight,
+    blocked: busy || conflict || locked, flush, restore: restorePending });
+
+  function edit(value: Partial<IdeaDraft>) {
+    pending.current = { ...pending.current, ...value };
+    setDraft(pending.current);
+    if (project && !conflict) setSaveState("Unsaved changes");
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const body = { title: data.get("title"), brief: data.get("brief"), settings: { voiceKey: voice, durationSec: Number(data.get("duration")) } };
-    const route = `/workspaces/${wid}/projects`;
-    const signature = JSON.stringify(body);
-    if (create.current?.signature !== signature) create.current = { signature, key: crypto.randomUUID() };
+    if (locked || conflict || busy) return;
     setBusy(true);
     setMessage("");
     try {
-      const saved = await studioRequest<StudioProject>(project ? route + "/" + project.id : route, {
-        method: project ? "PATCH" : "POST", revision: project?.revision, key: !project ? create.current.key : undefined, body,
-      });
-      router.push(`/studio/project/${saved.id}/storyboard`);
+      let targetId = project?.id;
+      if (project) {
+        await flush();
+      } else {
+        const body = { ...pending.current, title: pending.current.title.trim(), brief: pending.current.brief.trim() };
+        const signature = JSON.stringify(body);
+        if (create.current?.signature !== signature) create.current = { signature, key: crypto.randomUUID() };
+        const created = await studioRequest<StudioProject>(collection, { method: "POST", key: create.current.key, body });
+        targetId = created.id;
+      }
+      router.push(`/studio/project/${targetId}/storyboard`);
       router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save this project."); }
-    finally { setBusy(false); }
+    } catch (error) {
+      if (!project) setMessage(error instanceof Error ? error.message : "Unable to save this project.");
+    } finally { setBusy(false); }
   }
-  return <form onSubmit={save} className="surface stack">
-    <label>Project title<input name="title" maxLength={150} required defaultValue={project?.title} placeholder="Give your video a title" disabled={locked} /></label>
-    <label>Brief<textarea name="brief" maxLength={10_000} required defaultValue={project?.brief} placeholder="Example: Explain compound interest to first-time savers using one simple chart." disabled={locked} /></label>
-    <div className="form-row"><label>Length<select name="duration" defaultValue={project?.settings.durationSec ?? defaults.durationSec} disabled={locked}>
+
+  const { title, brief, settings: { voiceKey: voice, durationSec } } = draft;
+  const form = <form onSubmit={save} className="surface stack">
+    {project && <div className="panel-title">
+      <span className="eyebrow">Project details</span>
+      <span className="tag autosave-status" role={saveState === "Save failed" || conflict ? "alert" : "status"}>{saveState}</span>
+    </div>}
+    <label>Project title<input name="title" maxLength={150} required value={title}
+      onChange={event => edit({ title: event.target.value })}
+      placeholder="Give your video a title" disabled={locked || busy} /></label>
+    <label>Brief<textarea name="brief" maxLength={10_000} required value={brief}
+      onChange={event => edit({ brief: event.target.value })}
+      placeholder="Example: Explain compound interest to first-time savers using one simple chart." disabled={locked || busy} /></label>
+    <div className="form-row"><label>Length<select name="duration" value={durationSec}
+      onChange={event => edit({ settings: { ...pending.current.settings, durationSec: Number(event.target.value) as Defaults["durationSec"] } })} disabled={locked || busy}>
       <option value={60}>60 seconds</option><option value={90}>90 seconds</option></select></label>
-      <label>Narrator<select value={voice} onChange={event => { setVoice(event.target.value as Defaults["voiceKey"]); setListen(false); }} disabled={locked}>
+      <label>Narrator<select value={voice}
+        onChange={event => { edit({ settings: { ...pending.current.settings, voiceKey: event.target.value as Defaults["voiceKey"] } }); setListen(false); }} disabled={locked || busy}>
         {voiceOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label></div>
     <div className="actions"><span className="tag">Vertical · 9:16</span><span className="tag">Editorial</span>
       <button className="text-button" type="button" onClick={() => setListen(!listen)}>{listen ? "Hide voice sample" : "Listen to voice"}</button></div>
-    {listen && <MediaPlayer key={voice} kind="audio" label="Narrator sample" preload="auto"
+    {listen && <MediaPlayer key={voice} kind="audio" label="Voice sample" onClose={() => setListen(false)}
       src={`/api/v1/workspaces/${wid}/voice-samples/${voice.endsWith("_female") ? "female" : "male"}`} />}
     {locked && <p className="subtle">Restore the project or wait until generation ends before changing these settings.</p>}
     {message && <p className="notice error" role="alert">{message}</p>}
-    {!locked && <div><button disabled={busy} className="button primary">{busy ? "Saving…" : "Save and open storyboard"}</button></div>}
+    {conflict && <div><button type="button" className="button outline" onClick={() => window.location.reload()}>Reload latest</button></div>}
+    {!locked && <div><button disabled={busy || conflict} className="button primary">{busy ? "Saving…" : "Save and open storyboard"}</button></div>}
   </form>;
+  if (!current) return form;
+  return <>
+    <div className="studio-heading"><div><h1>Idea</h1><p className="subtle">{current.title}</p></div>
+      <ProjectActions wid={wid} project={current} disabled={busy || conflict} onBusy={setBusy}
+        prepare={async () => { if (!locked) await flush(); return revision.current; }}
+        onUpdate={updated => { revision.current = updated.revision; setLatest(updated); }} />
+    </div>
+    <div className="split work-area">{form}{children}</div>
+  </>;
 }
 
-export function ProjectActions({ wid, project }: { wid: string; project: StudioProject }) {
+export function ProjectActions({ wid, project, compact, disabled, prepare, onBusy, onUpdate }: {
+  wid: string; project: Pick<StudioProject, "id" | "status" | "revision">; compact?: boolean; disabled?: boolean;
+  prepare?: () => Promise<number>; onBusy?: (busy: boolean) => void; onUpdate?: (project: StudioProject) => void;
+}) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const duplicateKey = useRef<string | null>(null);
   async function run(action: "duplicate" | "archive" | "restore") {
     setBusy(true);
+    onBusy?.(true);
     setMessage("");
-    if (action === "duplicate" && !duplicateKey.current) duplicateKey.current = crypto.randomUUID();
     try {
+      const revision = prepare ? await prepare() : project.revision;
+      if (action === "duplicate" && !duplicateKey.current) duplicateKey.current = crypto.randomUUID();
       const updated = await studioRequest<StudioProject>(`/workspaces/${wid}/projects/${project.id}/${action}`, {
-        method: "POST", body: {}, revision: action !== "duplicate" ? project.revision : undefined,
+        method: "POST", body: {}, revision: action !== "duplicate" ? revision : undefined,
         key: action === "duplicate" ? duplicateKey.current ?? undefined : undefined,
       });
-      if (action === "duplicate") router.push(`/studio/project/${updated.id}/idea`);
+      if (action === "duplicate") {
+        duplicateKey.current = null;
+        if (!compact) router.push(`/studio/project/${updated.id}/idea`);
+      } else {
+        onUpdate?.(updated);
+      }
       router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not change this project."); }
-    finally { setBusy(false); }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not change this project.");
+    } finally {
+      setBusy(false);
+      onBusy?.(false);
+    }
   }
-  return <div><div className="actions"><button className="button outline" disabled={busy} onClick={() => void run("duplicate")}>Duplicate</button>
-    <button className="button outline" disabled={busy || project.status === "generating"} onClick={() => void run(project.status === "archived" ? "restore" : "archive")}>
-      {project.status === "archived" ? "Restore" : "Archive"}</button></div>
-    {message && <p className="notice error" role="alert">{message}</p>}</div>;
+  return <div className={compact ? "project-row-actions" : "stack"}>
+    <div className="actions">
+      <button type="button" className="button outline" disabled={busy || disabled} onClick={() => void run("duplicate")}>Duplicate</button>
+      <button type="button" className="button outline" disabled={busy || disabled || project.status === "generating"}
+        onClick={() => void run(project.status === "archived" ? "restore" : "archive")}>
+        {project.status === "archived" ? "Restore" : "Archive"}
+      </button>
+    </div>
+    {message && <p className="notice error" role="alert">{message}</p>}
+  </div>;
 }
 
 export function SettingsForm({ workspace, user, preferenceRevision, onboarding }: {

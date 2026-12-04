@@ -8,9 +8,9 @@ import type { StoryboardContent, StoryboardIssue, StoryboardScene } from "../sha
 import { storyboardIssues } from "../shared/storyboard";
 import { studioRequest, StudioRequestError } from "./client-api";
 import type { StudioProject } from "./studio-forms";
+import { useDraftNavigation } from "./draft-navigation";
 
 type Draft = { revision: number; content: StoryboardContent; issues: StoryboardIssue[] };
-const historyDrafts = new Map<string, Promise<{ scenes: StoryboardScene[]; revision: number } | null>>();
 
 function newScene(seconds: number): StoryboardScene {
   return {
@@ -81,58 +81,18 @@ export function StoryboardEditor({ wid, project, initial, versions, approved }: 
     const timer = setTimeout(() => void flush().catch(() => undefined), 650);
     return () => clearTimeout(timer);
   }, [scenes, flush, locked, conflict, busy]);
-  useEffect(() => {
-    const earlier = historyDrafts.get(path);
-    if (!earlier) return;
-    let active = true;
-    void earlier.then(draft => {
-      if (!active || !draft || historyDrafts.get(path) !== earlier || JSON.stringify(pending.current) !== saved.current) return;
-      historyDrafts.delete(path);
-      pending.current = draft.scenes;
-      setScenes(draft.scenes);
-      markDirty(true);
-      setState("Unsaved changes");
-      if (draft.revision !== revision.current) {
-        setConflict(true);
-        setError("The saved storyboard changed. Copy your unsaved edits before reloading the saved version.");
-      }
-    });
-    return () => { active = false; };
-  }, [path]);
-  useEffect(() => {
-    const editorPath = location.pathname;
-    const hasPendingChanges = () => Boolean(inFlight.current) || JSON.stringify(pending.current) !== saved.current;
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (!hasPendingChanges()) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    const followLink = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-      const url = new URL(link.href);
-      if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search) || !hasPendingChanges()) return;
-      event.preventDefault();
-      if (!busy && !conflict) void flush().then(() => router.push(url.pathname + url.search + url.hash)).catch(() => undefined);
-    };
-    const saveOnHistoryNavigation = () => {
-      if (location.pathname === editorPath || !hasPendingChanges() || historyDrafts.has(path)) return;
-      const recover = () => ({ scenes: pending.current, revision: revision.current });
-      const queued = busy || conflict ? Promise.resolve(recover()) : flush().then(() => null, recover);
-      historyDrafts.set(path, queued);
-      void queued.then(draft => { if (!draft && historyDrafts.get(path) === queued) historyDrafts.delete(path); });
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", followLink, true);
-    window.addEventListener("popstate", saveOnHistoryNavigation, true);
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      document.removeEventListener("click", followLink, true);
-      window.removeEventListener("popstate", saveOnHistoryNavigation, true);
-      saveOnHistoryNavigation();
-    };
-  }, [busy, conflict, flush, path, router]);
+  const restorePending = useCallback((value: StoryboardScene[], stale: boolean) => {
+    pending.current = value;
+    setScenes(value);
+    markDirty(true);
+    setState("Unsaved changes");
+    if (stale) {
+      setConflict(true);
+      setError("The saved storyboard changed. Copy your unsaved edits before reloading the saved version.");
+    }
+  }, []);
+  useDraftNavigation({ scope: path + "/storyboard", pending, saved, revision, inFlight,
+    blocked: busy || locked || conflict, flush, restore: restorePending });
   function change(next: StoryboardScene[]) {
     pending.current = next;
     markDirty(true);

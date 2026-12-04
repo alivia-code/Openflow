@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { checkOrigin } from "../../../../modules/identity/auth.ts";
 import { meta, workspaceAuthority, workspaceFilter, workspaceIdentity } from "../../../../modules/identity/workspace.ts";
 import { idempotencyKey } from "../../../../modules/projects/binding.ts";
-import { duplicateSchema, listProjects, projectLifecycle } from "../../../../modules/projects/library.ts";
+import { deleteSchema, duplicateSchema, listProjects, projectLifecycle } from "../../../../modules/projects/library.ts";
 import { readDashboard } from "../../../../modules/projects/dashboard.ts";
 import { projectRepository } from "../../../../modules/projects/repository.ts";
 import { saveStoryboardSchema, snapshotSchema, storyboard, storyboardApprovalSchema } from "../../../../modules/projects/storyboard.ts";
@@ -28,6 +28,7 @@ async function handle(request: Request, route: { params: Promise<{ domain: strin
   const post = method === "POST";
   const patch = method === "PATCH";
   try {
+    if (parts.length > 8) throw new ApiError("NOT_FOUND");
     if (!get) checkOrigin(request);
     if (root === "me") {
       const ctx = await workspaceIdentity(request.headers);
@@ -81,10 +82,11 @@ async function handle(request: Request, route: { params: Promise<{ domain: strin
       return new Response(new Uint8Array(audio), { headers: { "Content-Type": "audio/wav", "Cache-Control": "private, no-store", "X-Request-Id": crypto.randomUUID() } });
     }
     if (section === "jobs" && pid && !resource) {
-      if (get && !group) return response.success(jobDTO(await findScopedJob(ctx, pid)));
+      if (get && !group) return response.success(jobDTO(await findScopedJob(ctx, pid), ctx));
       if (post && group === "cancel") {
         await readJson(request, empty);
-        return response.success(await cancelVideo(ctx, pid, expectedRevision(request)));
+        const job = await cancelVideo(ctx, pid, expectedRevision(request), idempotencyKey(request));
+        return job.status === "running" ? response.accepted(job) : response.success(job);
       }
     }
     if (section !== "projects") throw new ApiError("NOT_FOUND");
@@ -100,6 +102,15 @@ async function handle(request: Request, route: { params: Promise<{ domain: strin
     }
     if (pid && !group && get) return response.success(await repo.get(pid));
     if (pid && !group && patch) return response.success(await repo.updateDraft(pid, expectedRevision(request), await readJson(request, patchProjectSchema)));
+    if (pid && !group && method === "DELETE") {
+      await readJson(request, deleteSchema);
+      expectedRevision(request);
+      idempotencyKey(request);
+      await repo.get(pid);
+      if (!["owner", "admin"].includes(ctx.membership.role)) throw new ApiError("FORBIDDEN");
+      // Enable only with independent deletion journaling, restore replay and a purge reconciler.
+      throw new ApiError("FEATURE_NOT_AVAILABLE");
+    }
     if (pid && !resource && post && (group === "archive" || group === "restore")) {
       await readJson(request, empty);
       return response.success(await projectLifecycle(ctx, pid, { kind: group, revision: expectedRevision(request) }));
@@ -171,3 +182,4 @@ async function handle(request: Request, route: { params: Promise<{ domain: strin
 export const GET = handle;
 export const POST = handle;
 export const PATCH = handle;
+export const DELETE = handle;

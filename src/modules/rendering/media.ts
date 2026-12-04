@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -7,12 +8,12 @@ import type { Video } from "./jobs.ts";
 export async function serveVideo(request: Request, video: Video, download: boolean) {
   const id = video._id.toHexString();
   return serveMp4(request, join(process.cwd(), "runs", "studio-media", `${id}.mp4`), {
-    filename: `openflow-${id}.mp4`, expectedLength: video.byteLength, download,
+    filename: `openflow-${id}.mp4`, expectedLength: video.byteLength, expectedHash: video.sha256, download,
   });
 }
 
 export async function serveMp4(request: Request, path: string, options: {
-  filename: string; expectedLength?: number; download?: boolean;
+  filename: string; expectedLength?: number; expectedHash?: string; download?: boolean;
 }) {
   const handle = await open(path, "r")
     .catch(() => { throw new ApiError("NOT_FOUND"); });
@@ -35,6 +36,16 @@ export async function serveMp4(request: Request, path: string, options: {
     await handle.close();
     headers.set("Content-Range", `bytes */${size}`);
     return new Response(null, { status: 416, headers });
+  }
+  if (options.expectedHash) {
+    const digest = createHash("sha256");
+    try {
+      for await (const bytes of handle.createReadStream({ start: 0, autoClose: false })) digest.update(bytes);
+      if (digest.digest("hex") !== options.expectedHash) throw new ApiError("NOT_FOUND");
+    } catch {
+      await handle.close().catch(() => undefined);
+      throw new ApiError("NOT_FOUND");
+    }
   }
   if (range) headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
   headers.set("Content-Length", String(end - start + 1));

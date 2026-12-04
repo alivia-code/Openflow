@@ -65,13 +65,16 @@ test("isolated MongoDB replica set foundation", { timeout: 90_000 }, async t => 
     const now = new Date();
     const meta = { createdAt: now, updatedAt: now, schemaVersion: 1, revision: 1 };
 
-    await t.test("worker releases an expired unarmed reservation and keeps an armed one", async () => {
+    await t.test("worker settles expired video jobs and leaves non-video jobs alone", async () => {
       const workerDb = client.db("openflow_worker_review_test");
       const jobs = workerDb.collection("jobs");
       const usage = workerDb.collection("usageCounters");
       const expired = [new ObjectId(), new ObjectId()];
+      const deletion = new ObjectId();
       await jobs.insertMany(expired.map(_id => ({ _id, workspaceId, projectId: new ObjectId(), kind: "video",
         status: "running", attempt: 1, revision: 1, cancelRequested: false, narrationMode: "live", leaseExpiresAt: new Date(0) })));
+      await jobs.insertOne({ _id: deletion, workspaceId, projectId: new ObjectId(), kind: "delete",
+        status: "running", attempt: 1, revision: 1, cancelRequested: false, leaseExpiresAt: new Date(0) });
       await usage.insertMany(expired.map((jobId, actual) => ({ jobId, actual, periodKey: localEntitlement, reserved: 1, limit: 1 })));
       const worker = spawn(process.execPath, ["scripts/render-worker.ts"], {
         cwd: root, windowsHide: true, stdio: "ignore",
@@ -88,10 +91,11 @@ test("isolated MongoDB replica set foundation", { timeout: 90_000 }, async t => 
         assert.equal(await usage.findOne({ jobId: expired[0] }), null);
         assert.equal((await jobs.findOne({ _id: expired[1] })).status, "held");
         assert.equal((await usage.findOne({ jobId: expired[1] })).actual, 1);
+        assert.equal((await jobs.findOne({ _id: deletion })).status, "running");
       } finally {
         if (worker.exitCode === null) worker.kill();
         await stopped;
-        await jobs.deleteMany({ _id: { $in: expired } });
+        await jobs.deleteMany({ _id: { $in: [...expired, deletion] } });
         await usage.deleteMany({ jobId: { $in: expired } });
       }
     });

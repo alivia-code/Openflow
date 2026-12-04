@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {buildCaptions, findAnchor, validateAlignment} from '../src/sync/speech-alignment.mjs';
+import {buildCaptions, findAnchor, resolveSceneFrames, validateAlignment} from '../src/sync/speech-alignment.mjs';
 import {storyboardContentSchema, storyboardIssues} from '../src/shared/storyboard.ts';
 
 const words = [
@@ -34,6 +34,18 @@ test('resolves the requested repeated phrase occurrence by its measured start', 
   assert.throws(() => findAnchor(words, 'interest', 3), /occurrence 3 was not found/);
   const repeated = ['put', 'it', 'back', 'put', 'it', 'away'].map((text, startSeconds) => ({text, startSeconds}));
   assert.equal(findAnchor(repeated, 'put it', 2), 3);
+});
+
+test('studio frame boundaries share a cumulative clock and never start before a cue', () => {
+  const captions = [{ text: 'Cue', startSeconds: 0.039, endSeconds: 0.1 }];
+  const first = resolveSceneFrames(0, 1001, captions, 0.039, 600, 30);
+  const next = resolveSceneFrames(1001, 1001, captions, 0.039, 600, 30);
+  assert.equal(first.durationFrames, 31);
+  assert.equal(next.durationFrames, 30);
+  assert.equal(first.cueFrame, 2);
+  assert.deepEqual(first.captions, [{ text: 'Cue', from: 2, to: 3 }]);
+  assert.deepEqual(next.captions, [{ text: 'Cue', from: 1, to: 3 }]);
+  assert.throws(() => resolveSceneFrames(0, 1000, [{ text: 'Cue', startSeconds: .03, endSeconds: .031 }], .03, 600, 30), /no valid scene frame range/);
 });
 
 test('storyboard validation accepts an existing occurrence and rejects a missing occurrence or partial word', () => {

@@ -12,7 +12,7 @@ import { subprocessEnv } from "../src/infrastructure/subprocess-env.mjs";
 import { workspaceAuthority } from "../src/modules/identity/workspace.ts";
 import { qualityDigest, releaseUnusedNarrationReservation, type Job, type Video } from "../src/modules/rendering/jobs.ts";
 import { approvedScript, geminiModel, geminiVoices, generateGeminiNarration, readApprovedGeminiAudio } from "../src/narration/gemini.mjs";
-import { alignSpeech, buildCaptions, findAnchor, validateAlignment } from "../src/sync/speech-alignment.mjs";
+import { alignSpeech, buildCaptions, findAnchor, resolveSceneFrames, validateAlignment } from "../src/sync/speech-alignment.mjs";
 import type { StudioSegment } from "../remotion/compositions/StudioEditorial";
 
 const exec = promisify(execFile);
@@ -55,7 +55,8 @@ async function stage(job: Job, name: string, dispatchNarration = false) {
     const project = await db.collection("projects").findOne({ _id: job.projectId, workspaceId: job.workspaceId,
       activeGenerationJobId: job._id, contentEpoch: job.contentEpoch, deletedAt: null }, { session });
     if (!project) throw new StopJob();
-    const touched = await jobs.updateOne({ _id: job._id, status: "running", attempt: job.attempt, cancelRequested: false }, {
+    const touched = await jobs.updateOne({ _id: job._id, status: "running", attempt: job.attempt, cancelRequested: false,
+      leaseExpiresAt: { $gt: new Date() } }, {
       $set: { stage: name, updatedAt: new Date() }, $inc: { revision: 1 },
     }, { session });
     if (touched.matchedCount !== 1) throw new StopJob();
@@ -84,6 +85,7 @@ async function closeJob(job: Job, outcome: Job["status"], reason?: string, outpu
   return db.client.withSession(session => session.withTransaction(async () => {
     const current = await jobs.findOne({ _id: job._id, status: "running", attempt: job.attempt }, { session });
     if (!current) return;
+    if (outcome === "succeeded" && (!current.leaseExpiresAt || current.leaseExpiresAt <= now)) throw new StopJob();
     const released = await releaseUnusedNarrationReservation(db, current._id, session);
     const unused = released && outcome === "held";
     const status = current.cancelRequested ? "cancelled" : unused ? "failed" : outcome;
@@ -142,8 +144,8 @@ async function validateOutput(job: Job, output: string, captions: number) {
   const file = await stat(output);
   await rename(output, join(media, `${job._id}.mp4`));
   const evidence = { width: video.width, height: video.height, fps, durationMs, video: video.codec_name, audio: audio.codec_name, captions };
-  await closeJob(job, "succeeded", undefined, { evidence, hash: digest.digest("hex"), length: file.size });
-  console.log("A local video passed encoding, timing and decode checks.");
+  const completed = await closeJob(job, "succeeded", undefined, { evidence, hash: digest.digest("hex"), length: file.size });
+  if (completed?.status === "succeeded") console.log("A local video passed encoding, timing and decode checks.");
 }
 
 async function render(job: Job) {
@@ -168,6 +170,7 @@ async function render(job: Job) {
     }
     const voice = content.voice.key.endsWith("_female") ? "female" : "male";
     const segments: StudioSegment[] = [];
+    let sceneStartMs = 0;
     for (const [index, item] of content.scenes.entries()) {
       await stage(job, "narration");
       failure = narrationFailure;
@@ -191,14 +194,12 @@ async function render(job: Job) {
         if (!previous || previous.length + word.text.length > 41 || previous.split(" ").length >= 6) phrases.push(word.text);
         else phrases[phrases.length - 1] = previous + " " + word.text;
       }
-      const captionFrames = buildCaptions(alignment.words, phrases).map((caption: { text: string; startSeconds: number; endSeconds: number }) => ({
-        text: caption.text, from: Math.floor(caption.startSeconds * fps), to: Math.ceil(caption.endSeconds * fps),
-      }));
       const event = item.events[0];
       const cue = event ? findAnchor(alignment.words, event.anchor.phrase, event.anchor.occurrence) : alignment.words[0].startSeconds;
-      const durationFrames = Math.round(item.estimatedDurationMs / 1000 * fps);
-      segments.push({ component: item.component, props: item.props, audio: filename, durationFrames,
-        cueFrame: Math.round(cue * fps), cueDurationFrames: Math.round((event?.durationMs ?? 600) / 1000 * fps), captions: captionFrames });
+      const frameTiming = resolveSceneFrames(sceneStartMs, item.estimatedDurationMs, buildCaptions(alignment.words, phrases),
+        cue, event?.durationMs ?? 600, fps);
+      segments.push({ component: item.component, props: item.props, audio: filename, ...frameTiming });
+      sceneStartMs += item.estimatedDurationMs;
     }
     await stage(job, "rendering");
     failure = "RENDER_FAILED";
@@ -223,7 +224,7 @@ async function recoverLocalOutput(id: string) {
   await stat(output);
   const { segments } = JSON.parse(await readFile(join(dir, "props.json"), "utf8")) as { segments: StudioSegment[] };
   const job = await db.client.withSession(session => session.withTransaction(async () => {
-    const failed = await jobs.findOne({ _id: new ObjectId(id), status: "failed", reasonCode: "MEDIA_VALIDATION_FAILED", narrationMode: "cache" }, { session });
+    const failed = await jobs.findOne({ _id: new ObjectId(id), kind: "video", status: "failed", reasonCode: "MEDIA_VALIDATION_FAILED", narrationMode: "cache" }, { session });
     if (!failed || segments.length !== failed.content.scenes.length) throw new Error("No recoverable cached output.");
     await workspaceAuthority(db, failed.actorId, failed.workspaceId, session, ["owner", "admin", "editor"]);
     const projects = db.collection("projects");
@@ -252,7 +253,7 @@ try {
   }
   while (!stop) {
     try {
-      const expired = await jobs.findOne({ status: "running", leaseExpiresAt: { $lt: new Date() } });
+      const expired = await jobs.findOne({ kind: "video", status: "running", leaseExpiresAt: { $lt: new Date() } });
       if (expired) await closeJob(expired, "held", "PROVIDER_CHARGE_UNCERTAIN");
       const job = await claim();
       if (job) await render(job);

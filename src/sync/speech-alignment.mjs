@@ -99,3 +99,20 @@ export function buildCaptions(words, phrases) {
   return captions.map((caption, index) => ({...caption,
     endSeconds: Math.min(caption.endSeconds, captions[index + 1]?.startSeconds ?? Infinity)}));
 }
+
+export function resolveSceneFrames(startMs, durationMs, captions, cueSeconds, cueDurationMs, fps) {
+  const frameAt = (ms) => Math.ceil(ms * fps / 1000);
+  const firstFrame = frameAt(startMs);
+  const durationFrames = frameAt(startMs + durationMs) - firstFrame;
+  const relativeFrame = (ms) => frameAt(startMs + ms) - firstFrame;
+  const cueMs = Math.ceil(cueSeconds * 1000);
+  const cueFrame = relativeFrame(cueMs);
+  if (cueFrame < 0 || cueFrame >= durationFrames) throw new Error('A speech cue falls outside the scene.');
+  const captionFrames = captions.map(({text, startSeconds, endSeconds}) => {
+    const from = relativeFrame(Math.ceil(startSeconds * 1000));
+    const to = relativeFrame(Math.ceil(endSeconds * 1000));
+    if (from < 0 || to > durationFrames || to <= from) throw new Error('A caption has no valid scene frame range.');
+    return {text, from, to};
+  });
+  return {durationFrames, cueFrame, cueDurationFrames: relativeFrame(cueMs + cueDurationMs) - cueFrame, captions: captionFrames};
+}

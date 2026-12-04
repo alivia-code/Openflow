@@ -4,7 +4,7 @@
 **Status:** Repository design baseline; contract freeze and implementation evidence remain pending
 **Product baseline:** PRD v2.1, FR-01–25 and NFR-01–15
 **Audience:** Engineering, QA, product owner and Codex
-**Companions:** PRD.md, DATABASE_DESIGN.md, API_SPECIFICATION.md / OpenAPI 3.1, DESIGN.md, NARRATION.md; §18 records companion contract alignment and remaining evidence gates
+**Companions:** [PRD](PRD.md), [Database Design](DATABASE_DESIGN.md), [API Specification](API_SPECIFICATION.md), [OpenAPI 3.1](openapi.json), [Design](DESIGN.md), [Narration](NARRATION.md). §18 records alignment and remaining evidence gates.
 
 ## 1. Purpose, scope and authority
 
@@ -134,6 +134,7 @@ Better Auth handles identity/session mechanics; domain authorization is separate
 | Publish/schedule | Yes | Grant | Grant | Grant | No |
 | Connections/settings | Yes | Yes | No | No | No |
 | Manage lower roles | Yes | Restricted | No | No | No |
+| Delete project, subject to M04 recovery gate | Yes | Yes | No | No | No |
 | Assign admin/publish grant | Yes | No | No | No | No |
 | Transfer/delete workspace/authorize expense | Yes | No | No | No | No |
 
@@ -441,7 +442,7 @@ Environment config validates at startup, with capability-level disablement for o
 
 ## 16. Verification gates and delivery order
 
-Repository evidence: Stage A is committed as 2768a4e; Stage B is committed as 8a4113a. Stage C is in the working tree and its MP4 and alignment data are present under runs/stage-c/. The approved configuration in src/narration/gemini.mjs pins gemini-3.8-flash-tts, en-in-advisor-1 and en-in-advisor-2. Stage C uses the cached female WAV, a fixed run directory and Windows System.Speech; the 300-character Gemini cap applies to the sample adapter. Stages D–F and application infrastructure remain implementation work. Provider accounts were not rechecked.
+Phase 0 Stages A–C are committed local prototypes. [Project Status](../PROJECT_STATUS.md) records the current commit references, application evidence and remaining gates. [Narration](NARRATION.md) records the approved provider settings and the Stage C fixture. Stage C uses the cached female WAV, a fixed run directory and Windows System.Speech. The 300-character cap applies to the sample adapter.
 
 | Gate | Required evidence / exit condition |
 | --- | --- |
@@ -530,7 +531,7 @@ V5.0 replaces the repository V3.0 baseline and the intervening V4.0 draft. It fo
 | P1 readiness and execution | §§3,15–16 | Exact Gemini model/voice checks; optional provider nonblocking; scheduler readiness DTO and fail-closed admission; actual unseen-topic, 60/90 s and offline-renderer publication evidence |
 
 
-The earlier nine findings map to §§5–11 and §15 and the companion contracts. Appendix A preserves the V3 review register. OpenAPI generation, schema validation, and integration evidence remain part of G1.
+The earlier nine findings map to §§5–11 and §15 and the companion contracts. Appendix A preserves the V3 review register. The [OpenAPI 3.1 projection](openapi.json) covers the documented domain endpoints. Shared runtime-schema parity and integration evidence remain part of G1.
 
 Architecture review vs freeze vs implementation: Design-level review may approve the chosen contracts with technical spikes pending. G1 contract freeze requires PRD sign-off, synchronized SDD/DBD/API/OpenAPI, validated shared schemas and deterministic fixtures, review of all prior findings and explicit owner acceptance of proposed policy/tuning defaults. G0-D/E/F, provider readiness, storage, hosting, auth/orchestrator compatibility and real social publication remain separate implementation/release evidence gates; no design document can establish they passed.
 

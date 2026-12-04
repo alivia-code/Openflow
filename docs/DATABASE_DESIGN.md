@@ -193,7 +193,7 @@ Example job (API IDs shown as placeholders):
 
 ## 7. Transaction boundaries and concurrency
 
-Mongo transactions short, bounded retries for transient transaction labels; no network, TTS, render, upload or OAuth API inside. Use majority durability where supported and test read/write concerns. On uncertain commit, query idempotency record before retrying. Single-document atomic update for basic draft/settings/read flags. CAS filter includes workspaceId, `_id`, `revision`/expected state; update increments revision. Return 409 `VERSION_CONFLICT` with current revision; no silent last-write-wins. Autosave debounce 500–1000ms proposed, client retains unsaved text on conflict. No long DB locks.
+Mongo transactions short, bounded retries for transient transaction labels; no network, TTS, render, upload or OAuth API inside. Use majority durability where supported and test read/write concerns. On uncertain commit, query idempotency record before retrying. Single-document atomic update for basic draft/settings/read flags. CAS filter includes workspaceId, `_id`, `revision`/expected state; update increments revision. Return 409 `REVISION_CONFLICT` with `error.details.currentRevision` per the [API Specification](API_SPECIFICATION.md#14-concurrency-and-idempotency). Autosave debounce 500–1000ms proposed, client retains unsaved text on conflict. No long DB locks.
 
 | Operation | Atomic DB changes | External work / compensation |
 |---|---|---|
@@ -209,7 +209,7 @@ Mongo transactions short, bounded retries for transient transaction labels; no n
 | Arm external step | CAS applicable authority revisions/serials, fence, cancel, prepared attempt, and quota/dedupe guard | Fresh definitely committed invocation gets one send; retries and ambiguous commits get status only |
 | Revoke connection | mark revoked, clear token reference, block future execution, audit/outbox | provider revoke best effort; no automatic remote post deletion |
 | Owner transfer | workspace owner pointer + memberships + audit | reject last owner removal |
-| Delete project/workspace | tombstone, revoke access, block/cancel jobs/posts, create purge job | wait for active external calls, remove unreferenced assets, retain minimal audit |
+| Delete project/workspace | For a project, authorize a workspace owner or admin. For the workspace itself, authorize only its owner. Tombstone, revoke access, block or cancel jobs and posts, and create a purge job. Acknowledge after independent journal durability. | Wait for active external calls, reconcile held effects, remove unreferenced assets and retain minimal audit. Verify restore replay and purge before enabling project deletion. |
 
 Arming and competing creative, QA, account/security, membership, connection, rule, kill-switch and cancellation changes conditionally write matching guards. Arming increments submission serial; authority changes increment authority revision. Fix write order and reevaluate authorization on retry. Unknown commit never reissues a grant. A scoped evidence path retains late outcomes without allowing stale workers to finalize.
 

@@ -1,6 +1,6 @@
 # OpenFlow — API Specification
 
-**Version:** 2.0 (aligned with SDD V5.0 and PRD V2.1) | **Base:** `/api/v1` | **Companions:** SYSTEM_DESIGN.md, DATABASE_DESIGN.md
+**Version:** 2.0 (aligned with SDD V5.0 and PRD V2.1) | **Base:** `/api/v1` | **Companions:** [System Design](SYSTEM_DESIGN.md), [Database Design](DATABASE_DESIGN.md), [OpenAPI 3.1](openapi.json)
 
 ## 1. Scope and conventions
 
@@ -8,7 +8,7 @@ These routes specify future behavior for PRD V2.1 and SDD V5.0. Better Auth owns
 
 ### 1.1 Authentication and authorization
 
-Secure HttpOnly session cookie (Secure in HTTPS, SameSite=Lax unless justified); browser sends same-origin requests. No API keys in client, no token in URL. Mutating requests require trusted Origin and CSRF protection per framework. CORS deny by default, allow explicit trusted origins only. All `/workspaces/{wid}` routes check active account, active membership and scoped resource ownership server-side. 404 for missing/foreign resources, 403 for known in-workspace denied action. All workspace roles in SYSTEM_DESIGN apply: owner/admin/editor create; owner/admin/reviewer approve; owner or explicit publish grant (not viewer) publish; only owner authorizes expense or transfer/deletion. Operator routes require separate platform role. Worker endpoints/internal queue events use scoped service identity, replay protection, no user impersonation. Session expiry yields 401; disabled/unapproved access yields 403. Recheck at queued execution.
+Secure HttpOnly session cookie (Secure in HTTPS, SameSite=Lax unless justified); browser sends same-origin requests. No API keys in client, no token in URL. Mutating requests require trusted Origin and CSRF protection per framework. CORS deny by default, allow explicit trusted origins only. All `/workspaces/{wid}` routes check active account, active membership and scoped resource ownership server-side. 404 for missing/foreign resources, 403 for known in-workspace denied action. All workspace roles in SYSTEM_DESIGN apply: owner/admin/editor create; owner/admin/reviewer approve; owner or explicit publish grant (not viewer) publish; only the workspace owner may authorize expenses or transfer or delete the workspace. Project deletion requires the owner or an admin and remains gated until M04’s recovery safeguards are verified. Operator routes require separate platform role. Worker endpoints/internal queue events use scoped service identity, replay protection, no user impersonation. Session expiry yields 401; disabled/unapproved access yields 403. Recheck at queued execution.
 
 ### 1.2 Response format
 
@@ -129,7 +129,7 @@ Account approval is platform operation, not self-assigned. Use generic login/res
 | POST `P/duplicate` I | title? | 201 new ProjectDetail; copy editable content/preferences; no approvals, posts or remote IDs; reuse permitted assets via scoped refs |
 | POST `P/archive` R | {} | 200 ProjectDetail; block pending jobs/posts or request cancel; 409 active external submission |
 | POST `P/restore` R | {} | 200 ProjectDetail; archived only; no implicit publication |
-| DELETE `P` I,R | confirmation | 202 delete Job after durable journal; soft revoke now and purge via reconciler; owner/admin policy |
+| DELETE `P` I,R | confirmation | 202 delete Job for the workspace owner or an admin after independent journal durability. Revoke access immediately and purge after reconciliation. Until M04 verifies the journal, restore replay and purge path, return 403 FEATURE_NOT_AVAILABLE without mutation. |
 
 Example create:
 
@@ -332,7 +332,7 @@ V1 series child jobs expose progress and per-item reason; retry selected failed 
 | PATCH `/admin/workspaces/{wid}/limits` R | maxActiveJobs?,dailyCaps? | 200 limit summary; may only lower/allocate within owner/global budget; never enable paid usage |
 | POST `/admin/usage/{ledgerId}/reconcile` I,R | evidenceRef,confirmedOutcome,actualUnits? | 200 redacted ledger; verified evidence and audit; not arbitrary credit reset |
 | PATCH `/admin/system-controls` R | generationPaused?,publishingPaused?,reason | 200 controls; operator audit; recheck before dispatch |
-| GET `/health` | none | 200 {status:"ok"} or 503 {status:"unavailable"}; minimal public liveness |
+| GET `/health` | none | 200 {status:"ok"} in the success envelope, or 503 with the minimal public liveness body {status:"unavailable"} |
 | GET `/admin/readiness` | none | 200 redacted DB, worker, storage, exact primary model/voice evidence, optional provider diagnostics and scheduler readiness. Optional provider absence does not fail primary readiness. |
 | GET `W/capabilities` | connectionId? | 200 {scheduler:{status,canSchedule,canPublishNow,checkedAt,validUntil,reasonCode?,nextAction?},rendering,voiceAvailability}. |
 
@@ -346,7 +346,7 @@ Use typed, authenticated Inngest events with durable IDs only; Mongo remains aut
 
 ## 12. Contract tests, documentation and traceability
 
-Generate OpenAPI 3.1 from shared Zod schemas or maintain a validated spec and test parity; this Markdown is human-readable design, not a complete machine-readable OpenAPI artifact. Before coding UI, export full spec including path parameters, cookie security, CSRF headers, idempotency/revision headers, schema refs, response examples, all errors and phase tags. Swagger UI local/authorized only; no production credentials. Version breaking contracts under new version or backward-compatible migration. Consumer tests validate frontend assumptions. CI checks DTO validation, API status/envelope, cursor tamper/filter scope/ties, invalid enums/extra fields, 401/403/404 distinction, CSRF, cross-tenant IDs, duplicate request key mismatch, stale revisions, approval/edit race, job cancel/retry, quota reservation, signed upload invalid bytes, OAuth replay/state, schedule timezones, expired connection, uncertain remote outcome, no fabricated metrics. Test auth native route contract against exact installed Better Auth version rather than guessing. Test no provider calls on invalid request, no secret leakage in response/logs.
+The [OpenAPI 3.1 document](openapi.json) projects the domain route tables. It documents path and query parameters, session and receipt authentication, Origin, idempotency and revision requirements, response codes and release scope where specified. Untyped parts of the Markdown contract are identified in the projection and require explicit schemas before contract freeze. Framework-owned Better Auth routes and prose-only internal worker operations remain in §§3 and 11. Keep Swagger UI local or authorized and free of production credentials. Verify runtime and consumer parity, including DTO validation, API envelopes, cursor scope, authorization, CSRF, stale revisions, idempotency, job and publication races, quota, media validation and provider uncertainty. Validate Better Auth native routes against the installed version.
 
 | PRD requirements | Endpoint families | Stitch surfaces |
 |---|---|---|
@@ -362,4 +362,4 @@ Generate OpenAPI 3.1 from shared Zod schemas or maintain a validated spec and te
 
 ## 13. Open decisions before contract freeze
 
-Remaining evidence gates: shared runtime schema/OpenAPI 3.1 generation and contract tests, actual Better Auth and worker integration, provider and storage eligibility, commercial rights, and real social publishing/scheduler operation. These Markdown contracts define intended behavior; APIs are not implemented. Frontend design and implementation gates follow the applicable PRD release.
+The domain contracts describe intended behavior. [Project Status](../PROJECT_STATUS.md#local-studio) records the locally verified subset, including access, projects, storyboards, and the local render and review path. Remaining gates include runtime/OpenAPI parity, release verification of auth and worker integration, provider and storage eligibility, rights, and real social publishing and scheduling.

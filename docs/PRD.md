@@ -70,6 +70,8 @@ Provide approved/invited account provisioning, email/password login, verificatio
 
 Provide a clear workspace with Create Video, recent projects, drafts, active jobs, ready videos, upcoming publications, connection health and meaningful usage. Projects support search, filters, sorting, pagination, opening, duplication, archive, restore where retained and deletion. Autosave displays saved, saving, failed and conflict states. A duplicate starts an independent draft without inherited approvals or scheduled posts. Distinguish creation, generation and publication status. Show only available features and actual data.
 
+Workspace owners and admins can delete projects once the [deletion safeguards](SYSTEM_DESIGN.md#143-observability-and-recovery) are verified. Workspace deletion remains owner-only.
+
 **AT-02:** Create and reopen a saved project, find it using search/filter, duplicate it without approvals, archive/restore it, and resolve concurrent edits without silently losing work.
 
 ### FR-03 — AI Content Strategist | Basic MVP; full V1
@@ -305,7 +307,7 @@ Every released screen needs responsive desktop/mobile layouts and applicable emp
 
 ### 6.3 Design approval gate
 
-Codex uses Google Stitch MCP in a dedicated OpenFlow design project, if connected; owner reviews and approves previews and variants in batches. **MVP frontend implementation requires approved MVP screens, reusable design tokens and consistent MVP engineering contracts. It does not require all V1 screens to be approved first.** Each V1 feature requires its own approved designs and corresponding contracts before implementation. Begin with landing and dashboard identity, then the core creation journey and other MVP screens. Record approved designs in DESIGN.md/UI specification. Preview appearance is not proof of working backend or actual animation. Do not modify other projects.
+Codex uses Google Stitch MCP in a dedicated OpenFlow design project, if connected; owner reviews and approves previews and variants in batches. **MVP frontend implementation requires approved MVP screens, reusable design tokens and consistent MVP engineering contracts. It does not require all V1 screens to be approved first.** Each V1 feature requires its own approved designs and corresponding contracts before implementation. Begin with landing and dashboard identity, then the core creation journey and other MVP screens. Record approved designs in [DESIGN.md](DESIGN.md). Preview appearance is not proof of working backend or actual animation. Do not modify other projects.
 
 ## 7. Technical baseline and non-functional requirements
 
@@ -355,7 +357,7 @@ Development spending target is ₹0 in API/cloud charges, excluding existing har
 
 ### 8.1 Implementation baseline and milestones
 
-The latest supplied Codex review reports Stage A/B committed, Stage C in the working tree with an 11.008-second narrated artifact, and D–F outstanding. Stage C relies on a cached WAV, fixed output path, Windows recognizer and manually specified phrases; the sample TTS cap is 300 characters. This is proof of concept, not a completed general-purpose engine or dashboard. Preserve the approved audio/render fixtures and checkpoint Stage C separately; verify latest source before changing status.
+Phase 0 Stages A–C are committed local prototypes. Stage C verified an 11.008-second narrated artifact with approved cached speech and Windows transcript alignment. Preserve the approved audio and render fixtures. [Project Status](../PROJECT_STATUS.md) records newer application implementation, evidence and remaining gates.
 
 | Milestone | Exit criteria |
 |---|---|

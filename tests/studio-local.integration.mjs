@@ -234,6 +234,19 @@ try {
   console.log("Local account verification, password recovery, session, onboarding, private project and storyboard checks passed.");
 
   if (process.argv.includes("--review-fixes")) {
+    const uncached = structuredClone(content);
+    uncached.scenes[0].narration = narration[0];
+    const uncachedDraft = await json(copiedPath + "/storyboard/draft", 200,
+      { method: "PATCH", revision: restoredDraft.revision, body: { content: uncached } });
+    const uncachedVersion = await json(copiedPath + "/storyboard/versions", 201, post({ draftRevision: uncachedDraft.revision }));
+    await json(copiedPath + `/storyboard/versions/${uncachedVersion.id}/approve`, 201,
+      post({ expectedContentEpoch: uncachedVersion.contentEpoch, decision: "approved" }));
+    const gated = await json(copiedPath + "/generate", 403,
+      post({ storyboardVersionId: uncachedVersion.id, expectedContentEpoch: uncachedVersion.contentEpoch }));
+    assert.equal(gated.error.code, "FEATURE_NOT_AVAILABLE");
+    assert.equal(await jobs.countDocuments({ workspaceId, projectId: copiedId }), 1, "No new job for noncached narration");
+    assert.equal(await db.collection("usageCounters").countDocuments({}), 0);
+
     const legacyDelete = new ObjectId();
     await jobs.insertOne({ ...fixture, _id: legacyDelete, kind: "project_delete", status: "queued" });
     const deleteStatus = root + "/jobs/" + legacyDelete;
@@ -252,8 +265,12 @@ try {
     }
     assert.equal((await jobs.findOne({ _id: legacyDelete })).status, "queued");
     assert.ok(!(await json(root + "/dashboard", 200)).activeJobs.some(job => job.id === legacyDelete.toHexString()));
-    const first = await json(path + "/generate", 202, post({ storyboardVersionId: snapshot.id, expectedContentEpoch: snapshot.contentEpoch }));
+    const generate = { storyboardVersionId: snapshot.id, expectedContentEpoch: snapshot.contentEpoch };
+    const simultaneous = await Promise.all([call(path + "/generate", post(generate)), call(path + "/generate", post(generate))]);
+    assert.deepEqual(simultaneous.map(response => response.status).sort(), [202, 409]);
+    const first = (await simultaneous.find(response => response.status === 202).json()).data;
     assert.equal(first.status, "queued", "A queued deletion must not block cache-only generation admission");
+    assert.equal(await jobs.countDocuments({ workspaceId, projectId: new ObjectId(project.id), kind: "video" }), 1);
     await db.collection("memberships").updateOne(membership, { $set: { role: "editor" } });
     try {
       assert.deepEqual((await json(first.statusUrl, 200)).allowedActions, ["cancel"]);
@@ -268,6 +285,58 @@ try {
     assert.equal(cancelled.status, "cancelled");
     assert.deepEqual(await json(first.statusUrl + "/cancel", 200, cancelRequest), cancelled);
     assert.equal((await json(first.statusUrl + "/cancel", 409, { ...cancelRequest, revision: cancelled.revision })).error.code, "IDEMPOTENCY_KEY_REUSED");
+
+    const uncertain = await json(path + "/generate", 202, post({ storyboardVersionId: snapshot.id, expectedContentEpoch: snapshot.contentEpoch }));
+    const uncertainPermit = await db.collection("usageCounters").insertOne({ jobId: new ObjectId(uncertain.id),
+      actual: 1, reserved: 1, limit: 1, periodKey: "one-free-local-qa-video" });
+    const cancelledUncertain = await json(uncertain.statusUrl + "/cancel", 200, { ...post({}), revision: uncertain.revision });
+    assert.equal(cancelledUncertain.status, "held");
+    assert.equal(cancelledUncertain.reasonCode, "PROVIDER_CHARGE_UNCERTAIN");
+    assert.deepEqual(cancelledUncertain.allowedActions, []);
+    assert.equal((await db.collection("usageCounters").findOne({ _id: uncertainPermit.insertedId })).actual, 1);
+    const heldProject = await json(path, 200);
+    await json(path + "/archive", 409, { ...post({}), revision: heldProject.revision });
+    // Remove synthetic evidence before the independent archive workflow.
+    await db.collection("usageCounters").deleteOne({ _id: uncertainPermit.insertedId });
+    await jobs.deleteOne({ _id: new ObjectId(uncertain.id) });
+
+    const retryable = await json(path + "/generate", 202, post({ storyboardVersionId: snapshot.id, expectedContentEpoch: snapshot.contentEpoch }));
+    assert.equal(retryable.completedScenes, 0);
+    assert.equal(retryable.totalScenes, 3);
+    const retryId = new ObjectId(retryable.id);
+    // Settle an isolated cached job as failed without involving a provider or render process.
+    await jobs.updateOne({ _id: retryId }, { $set: { status: "failed", narrationMode: "cache", retryable: true, attempt: 1 }, $inc: { revision: 1 } });
+    await db.collection("projects").updateOne({ _id: new ObjectId(project.id), activeGenerationJobId: retryId },
+      { $set: { status: "storyboard_ready" }, $unset: { activeGenerationJobId: "" }, $inc: { revision: 1 } });
+    const failed = await json(retryable.statusUrl, 200);
+    assert.deepEqual(failed.allowedActions, ["retry"]);
+    const retryRequest = { ...post({}), revision: failed.revision };
+    const armed = await db.collection("usageCounters").insertOne({ jobId: retryId, actual: 1, reserved: 1, limit: 1, periodKey: "one-free-local-qa-video" });
+    await json(retryable.statusUrl + "/retry", 409, retryRequest);
+    assert.equal((await db.collection("usageCounters").findOne({ _id: armed.insertedId })).actual, 1);
+    await db.collection("usageCounters").deleteOne({ _id: armed.insertedId });
+    const deletion = await db.collection("deletionJournal").insertOne({ workspaceId, targetType: "project", targetId: new ObjectId(project.id), state: "pending_purge" });
+    await json(retryable.statusUrl + "/retry", 409, retryRequest);
+    await json(path + "/generate", 409, post({ storyboardVersionId: snapshot.id, expectedContentEpoch: snapshot.contentEpoch }));
+    await db.collection("deletionJournal").deleteOne({ _id: deletion.insertedId });
+    const retried = await json(retryable.statusUrl + "/retry", 202, retryRequest);
+    assert.equal(retried.id, retryable.id);
+    assert.equal(retried.status, "claimable");
+    assert.deepEqual(await json(retryable.statusUrl + "/retry", 202, retryRequest), retried);
+    await json(retryable.statusUrl + "/cancel", 200, { ...post({}), revision: retried.revision });
+
+    const inProgress = await json(path + "/generate", 202, post({ storyboardVersionId: snapshot.id, expectedContentEpoch: snapshot.contentEpoch }));
+    const runningId = new ObjectId(inProgress.id);
+    await jobs.updateOne({ _id: runningId }, { $set: { status: "running", attempt: 1, stage: "alignment", completedScenes: 1 } });
+    const stopRequest = { ...post({}), revision: inProgress.revision };
+    const stopping = await json(inProgress.statusUrl + "/cancel", 202, stopRequest);
+    assert.equal(stopping.cancelRequested, true);
+    assert.deepEqual(stopping.allowedActions, []);
+    assert.equal(stopping.completedScenes, 1);
+    assert.deepEqual(await json(inProgress.statusUrl + "/cancel", 202, stopRequest), stopping);
+    await jobs.updateOne({ _id: runningId }, { $set: { status: "cancelled" } });
+    await db.collection("projects").updateOne({ _id: new ObjectId(project.id), activeGenerationJobId: runningId },
+      { $set: { status: "storyboard_ready" }, $unset: { activeGenerationJobId: "" } });
 
     const generation = `/studio/project/${project.id}/generate`;
     const oldJob = new ObjectId();
@@ -309,13 +378,28 @@ try {
     assert.equal((await call(first.statusUrl, { authenticated: false })).status, 401);
     let job;
     let stage = "";
+    let expired = false;
     for (let attempt = 0; attempt < 220; attempt++) {
       job = await json(first.statusUrl, 200);
       if (job.stage !== stage) { stage = job.stage; if (stage) console.log("Render stage:", stage); }
-      if (!["queued", "running"].includes(job.status)) break;
+      if (useCache && process.argv.includes("--expire-render-lease") && !expired && stage === "rendering") {
+        const result = await jobs.updateOne({ _id: new ObjectId(first.id), status: "running", attempt: 1, "checkpoint.attempt": 1 },
+          { $set: { leaseExpiresAt: new Date(0) } });
+        expired = result.matchedCount === 1;
+      }
+      if (!["queued", "claimable", "recovering", "running"].includes(job.status)) break;
       await delay(2500);
     }
     assert.equal(job.status, "succeeded", job.reasonCode ?? "Expected validated output");
+    assert.equal(job.progressPct, 100);
+    if (useCache && process.argv.includes("--expire-render-lease")) {
+      const recovered = await jobs.findOne({ _id: new ObjectId(first.id) });
+      assert.equal(expired, true);
+      assert.equal(recovered.attempt, 2);
+      assert.equal(recovered.recoveries, 1);
+      assert.equal(recovered.checkpoint.attempt, 1, "Recovery reused the original verified checkpoint");
+      console.log("Expired render lease recovered under a new attempt using its verified checkpoint.");
+    }
     const videoPath = path + "/videos/" + job.result.videoVersionId;
     const video = await json(videoPath, 200);
     assert.ok(Math.abs(video.durationMs - 60000) < 100);

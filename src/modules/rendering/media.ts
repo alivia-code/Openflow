@@ -7,7 +7,9 @@ import type { Video } from "./jobs.ts";
 
 export async function serveVideo(request: Request, video: Video, download: boolean) {
   const id = video._id.toHexString();
-  return serveMp4(request, join(process.cwd(), "runs", "studio-media", `${id}.mp4`), {
+  const attempt = video.artifactAttempt;
+  const artifact = attempt && Number.isSafeInteger(attempt) && attempt > 0 ? `${id}-${attempt}.mp4` : `${id}.mp4`;
+  return serveMp4(request, join(process.cwd(), "runs", "studio-media", artifact), {
     filename: `openflow-${id}.mp4`, expectedLength: video.byteLength, expectedHash: video.sha256, download,
   });
 }

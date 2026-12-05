@@ -67,7 +67,7 @@ Domain job reason codes additionally ALIGNMENT_FAILED, RENDER_FAILED, MEDIA_VALI
 | StoryboardVersion | id,projectId,versionNo,parentVersionId?,contentEpoch,contentHash,content,createdAt |
 | StoryboardContent | schemaVersion,title,locale,durationSec,aspectRatio,themeKey,voice snapshot,scenes[] as DB §5 |
 | Scene | sceneId,narration,estimatedDurationMs,component,componentVersion,props,elements[],events[],assetIds[],claims[]; component-specific schemas |
-| Job | id, kind, projectId?, status (queued/claimable/running/recovering/held/succeeded/failed/cancelled), cancelRequested, stage?, progressPct:number/null, attempt, result? (SDD §9.2 discriminated union; succeeded only), reasonCode?, safeMessage?, statusUrl, timestamps, revision, allowedActions |
+| Job | id, kind, projectId?, status (queued/claimable/running/recovering/held/succeeded/failed/cancelled), cancelRequested, stage?, progressPct:number/null, completedScenes?, totalScenes?, attempt, result? (SDD §9.2 discriminated union; succeeded only), reasonCode?, safeMessage?, statusUrl, timestamps, revision, allowedActions |
 | VideoVersion | id,projectId,versionNo,storyboardVersionId,renderSpecId,videoAssetId,thumbnailAssetId?,captionAssetId?,durationMs,width,height,fps,videoCodec,audioCodec,outputHash,governingQualityReportId,governingQualityHash,qaRevision,status,createdAt |
 | Approval | id,targetType,targetId,targetHash,contentEpoch,decision,actorId,createdAt, governingQualityReportId/hash and qaRevision for final approval, acknowledgedWarningIds, publication fingerprint and final approval ref for publication confirmation |
 | Asset | id,kind,mimeType,byteSize,status,width?,height?,durationMs?,license rights summary,createdAt; never storageKey |
@@ -226,6 +226,8 @@ Polling held example:
 ```
 
 A succeeded Job returns the result for its kind in SDD §9.2. Every 202 identifies exactly one durable resource with statusUrl. This includes voice previews, QA rechecks, connection verify/disconnect, media validation and export/deletion. Publication and batch use their own status resources. Poll with backoff and stop on terminal state. Retry retains the logical ID; uncertain external effects must reconcile first.
+
+The local render adapter reports prepared scenes after narration and alignment complete. `progressPct` remains null while overall progress is indeterminate and is 100 after a validated render commits. `WORKER_INTERRUPTED` identifies expired-lease recovery or its exhausted retry limit. Studio generation uses approved cached narration. New synthesis remains gated pending one-shot provider dispatch and reconciliation verification. Existing project-deletion intents block render admission and retry. Project-deletion admission remains gated.
 
 ## 7. Media and branding APIs
 

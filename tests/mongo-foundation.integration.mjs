@@ -10,7 +10,7 @@ import { MongoClient, ObjectId } from "mongodb";
 import { createMongoConnection } from "../src/infrastructure/mongo/connection.ts";
 import { applyFoundationSchema } from "../src/infrastructure/mongo/collections.ts";
 import { projectRepository } from "../src/modules/projects/repository.ts";
-import { localEntitlement } from "../src/modules/rendering/jobs.ts";
+import { localEntitlement, maxRecoveries } from "../src/modules/rendering/jobs.ts";
 import { subprocessEnv } from "../src/infrastructure/subprocess-env.mjs";
 
 test("isolated MongoDB replica set foundation", { timeout: 90_000 }, async t => {
@@ -71,19 +71,36 @@ test("isolated MongoDB replica set foundation", { timeout: 90_000 }, async t => 
       const usage = workerDb.collection("usageCounters");
       const expired = [new ObjectId(), new ObjectId()];
       const deletion = new ObjectId();
-      await jobs.insertMany(expired.map(_id => ({ _id, workspaceId, projectId: new ObjectId(), kind: "video",
-        status: "running", attempt: 1, revision: 1, cancelRequested: false, narrationMode: "live", leaseExpiresAt: new Date(0) })));
+      const cancelled = new ObjectId();
+      const exhausted = new ObjectId();
+      const projectId = new ObjectId();
+      const storyboardVersionId = new ObjectId();
+      await jobs.insertMany(expired.map((_id, index) => ({ _id, workspaceId, projectId: new ObjectId(), kind: "video",
+        status: "running", attempt: 1, revision: 1, cancelRequested: false,
+        narrationMode: index === 0 ? "live" : "cache", leaseExpiresAt: new Date(0) })));
       await jobs.insertOne({ _id: deletion, workspaceId, projectId: new ObjectId(), kind: "delete",
         status: "running", attempt: 1, revision: 1, cancelRequested: false, leaseExpiresAt: new Date(0) });
+      await workerDb.collection("projects").insertOne({ _id: projectId, workspaceId, currentStoryboardVersionId: storyboardVersionId,
+        activeGenerationJobId: exhausted, contentEpoch: 1, status: "generating", revision: 1 });
+      await jobs.insertMany([
+        { _id: cancelled, workspaceId, projectId: new ObjectId(), kind: "video", narrationMode: "cache", status: "running",
+          leaseExpiresAt: new Date(0), attempt: 1, revision: 1, cancelRequested: true },
+        { _id: exhausted, workspaceId, projectId, storyboardVersionId, contentEpoch: 1, kind: "video", narrationMode: "cache", status: "running",
+          leaseExpiresAt: new Date(0), attempt: maxRecoveries + 1, recoveries: maxRecoveries, revision: 1, cancelRequested: false },
+      ]);
       await usage.insertMany(expired.map((jobId, actual) => ({ jobId, actual, periodKey: localEntitlement, reserved: 1, limit: 1 })));
+      const queuedLive = new ObjectId();
+      await jobs.insertOne({ _id: queuedLive, workspaceId, projectId: new ObjectId(), kind: "video", narrationMode: "live",
+        status: "queued", attempt: 0, revision: 1, cancelRequested: false, queuedAt: new Date() });
+      await usage.insertOne({ jobId: queuedLive, actual: 0, periodKey: localEntitlement, reserved: 1, limit: 1 });
       const worker = spawn(process.execPath, ["scripts/render-worker.ts"], {
         cwd: root, windowsHide: true, stdio: "ignore",
         env: { ...subprocessEnv(), MONGODB_URI: uri, MONGODB_DB: workerDb.databaseName },
       });
       const stopped = once(worker, "exit");
       try {
-        for (let attempt = 0; attempt < 80; attempt++) {
-          if (await jobs.countDocuments({ _id: { $in: expired }, status: { $in: ["failed", "held"] } }) === 2) break;
+        for (let attempt = 0; attempt < 120; attempt++) {
+          if (await jobs.countDocuments({ _id: { $in: [...expired, cancelled, exhausted, queuedLive] }, status: { $in: ["failed", "held", "cancelled"] } }) === 5) break;
           assert.equal(worker.exitCode, null, "Worker exited before settling the reservations");
           await delay(125);
         }
@@ -92,11 +109,21 @@ test("isolated MongoDB replica set foundation", { timeout: 90_000 }, async t => 
         assert.equal((await jobs.findOne({ _id: expired[1] })).status, "held");
         assert.equal((await usage.findOne({ jobId: expired[1] })).actual, 1);
         assert.equal((await jobs.findOne({ _id: deletion })).status, "running");
+        assert.equal((await jobs.findOne({ _id: cancelled })).status, "cancelled");
+        const failed = await jobs.findOne({ _id: exhausted });
+        assert.equal(failed.status, "failed");
+        assert.equal(failed.reasonCode, "WORKER_INTERRUPTED");
+        assert.equal(failed.attempt, maxRecoveries + 1);
+        const gated = await jobs.findOne({ _id: queuedLive });
+        assert.equal(gated.status, "failed");
+        assert.equal(gated.reasonCode, "NARRATION_UNAVAILABLE");
+        assert.equal(gated.retryable, false);
+        assert.equal(await usage.findOne({ jobId: queuedLive }), null);
       } finally {
         if (worker.exitCode === null) worker.kill();
         await stopped;
-        await jobs.deleteMany({ _id: { $in: [...expired, deletion] } });
-        await usage.deleteMany({ jobId: { $in: expired } });
+        await jobs.deleteMany({ _id: { $in: [...expired, deletion, cancelled, exhausted, queuedLive] } });
+        await usage.deleteMany({ jobId: { $in: [...expired, queuedLive] } });
       }
     });
     const workspace = { _id: workspaceId, name: "Fixture Studio", slug: "fixture-studio", ownerUserId: actor,

@@ -8,7 +8,11 @@ import { useEffect, useRef, useState } from "react";
 import { studioRequest } from "./client-api";
 import { MediaPlayer } from "./media-player";
 
-type JobView = { id: string; status: string; stage?: string; reasonCode?: string; revision: number; allowedActions: string[]; result?: { videoVersionId: string } };
+type JobView = { id: string; status: string; stage?: string; reasonCode?: string; revision: number; allowedActions: string[];
+  cancelRequested?: boolean; completedScenes?: number; totalScenes?: number; result?: { videoVersionId: string } };
+const activeStatuses = ["queued", "claimable", "running", "recovering"];
+const statusLabels: Record<string, string> = { queued: "Queued", claimable: "Queued", recovering: "Recovering", running: "In progress",
+  succeeded: "Complete", held: "Needs attention", failed: "Failed", cancelled: "Cancelled" };
 const stages = [
   ["narration", "Narration"], ["alignment", "Speech alignment"], ["rendering", "Motion rendering"], ["quality", "Quality checks"],
 ] as const;
@@ -18,6 +22,7 @@ const reasons: Record<string, string> = {
   ALIGNMENT_FAILED: "The narration could not be aligned reliably. Review the script and scene durations.",
   RENDER_FAILED: "The video could not be rendered.",
   MEDIA_VALIDATION_FAILED: "The output did not pass the technical checks.",
+  WORKER_INTERRUPTED: "The worker was interrupted. OpenFlow checks saved work before continuing.",
 };
 
 export function GeneratePanel({ wid, pid, approved, initial, permitted, preview }: {
@@ -27,25 +32,32 @@ export function GeneratePanel({ wid, pid, approved, initial, permitted, preview 
   const [job, setJob] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [pollError, setPollError] = useState("");
   const key = useRef<string | null>(null);
-  const cancelKey = useRef<{ id: string; revision: number; value: string } | null>(null);
+  const actionKey = useRef<{ action: string; id: string; revision: number; value: string } | null>(null);
   const router = useRouter();
-  const active = job?.status === "running" || job?.status === "queued";
+  const active = Boolean(job && activeStatuses.includes(job.status));
   const path = `/workspaces/${wid}`;
   useEffect(() => {
     if (!active || !job) return;
     let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let waitMs = 2400;
     const poll = async () => {
       try {
         const update = await studioRequest<JobView>(`${path}/jobs/${job.id}`);
         if (stopped) return;
-        setJob(update);
-        if (update.status === "cancelled" || update.status === "failed") key.current = null;
-        if (update.status !== "queued" && update.status !== "running") router.refresh();
-      } catch { if (!stopped) setError("Could not refresh progress. Reload to reconnect."); }
+        setJob(current => current?.id === update.id && current.revision > update.revision ? current : update);
+        setPollError("");
+        waitMs = 2400;
+        if (!activeStatuses.includes(update.status)) { key.current = null; router.refresh(); }
+      } catch {
+        if (!stopped) setPollError("Unable to refresh progress. Reconnecting…");
+        waitMs = Math.min(waitMs * 2, 15_000);
+      } finally { if (!stopped) timer = setTimeout(() => void poll(), waitMs); }
     };
-    const timer = setInterval(() => void poll(), 2400);
-    return () => { stopped = true; clearInterval(timer); };
+    timer = setTimeout(() => void poll(), waitMs);
+    return () => { stopped = true; clearTimeout(timer); };
   }, [active, job?.id, path, router]);
   async function start() {
     if (!approved) return;
@@ -56,37 +68,41 @@ export function GeneratePanel({ wid, pid, approved, initial, permitted, preview 
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not queue this video."); }
     finally { setBusy(false); }
   }
-  async function cancel() {
+  async function changeJob(action: "cancel" | "retry") {
     if (!job) return;
     setBusy(true); setError("");
     try {
-      if (cancelKey.current?.id !== job.id || cancelKey.current.revision !== job.revision) {
-        cancelKey.current = { id: job.id, revision: job.revision, value: crypto.randomUUID() };
+      if (actionKey.current?.id !== job.id || actionKey.current.revision !== job.revision || actionKey.current.action !== action) {
+        actionKey.current = { id: job.id, revision: job.revision, action, value: crypto.randomUUID() };
       }
-      const update = await studioRequest<JobView>(`${path}/jobs/${job.id}/cancel`, { method: "POST", revision: job.revision, key: cancelKey.current.value, body: {} });
-      setJob(update);
+      const update = await studioRequest<JobView>(`${path}/jobs/${job.id}/${action}`, { method: "POST", revision: job.revision, key: actionKey.current.value, body: {} });
+      setJob(current => current?.id === update.id && current.revision > update.revision ? current : update);
       if (update.status === "cancelled") { key.current = null; router.refresh(); }
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not cancel this video."); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not update this job."); }
     finally { setBusy(false); }
   }
   const stage = stages.findIndex(([id]) => id === job?.stage);
   return <div className="split work-area"><section className="surface stack">
-    <div className="panel-title"><h2>Narration and motion</h2>{job && <span className="tag" role="status">{job.status}</span>}</div>
+    <div className="panel-title"><h2>Narration and motion</h2>{job && <span className="tag" role="status">{job.cancelRequested && active ? "Stopping…" : statusLabels[job.status] ?? job.status}</span>}</div>
     {!approved && <p className="subtle">Approve your storyboard before generating a video.</p>}
     {approved && !job && !permitted && <p className="notice">Your storyboard is saved. New narration is unavailable here, so this project can’t render yet.</p>}
     {job && <ol className="render-stages">{stages.map(([id, label], index) => {
-      const complete = job.status === "succeeded" || index < stage;
+      const preparationComplete = typeof job.totalScenes === "number" && (job.completedScenes ?? 0) >= job.totalScenes;
+      const complete = job.status === "succeeded" || (index < 2 && preparationComplete) || (index >= 2 && index < stage);
       const running = index === stage && job.status === "running";
       return <li key={id} className="progress-stage panel-title" data-stage={complete ? "complete" : running ? "running" : "waiting"}>
         <span>{label}</span><span className="mono subtle">{complete ? "Complete" : running ? "In progress" : job.status === "queued" || active ? "Waiting" : "—"}</span>
       </li>;
     })}</ol>}
+    {active && Boolean(job?.totalScenes) && <p className="subtle" role="status">{job?.completedScenes ?? 0} of {job?.totalScenes} scenes prepared</p>}
     {job?.reasonCode && <p className="notice" role="status">{reasons[job.reasonCode] ?? "This run needs review."}</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
+    {pollError && active && <p className="notice" role="status">{pollError}</p>}
     <div className="actions">
       <Link className="button outline" href={`/studio/project/${pid}/storyboard`}>Back to storyboard</Link>
-      {approved && permitted && (!job || job.status === "cancelled" || job.status === "failed") && <button className="button primary" disabled={busy} onClick={() => void start()}>Generate video</button>}
-      {job?.allowedActions.includes("cancel") && <button className="button outline" disabled={busy} onClick={() => void cancel()}>Cancel generation</button>}
+      {approved && permitted && (!job || job.status === "cancelled") && <button className="button primary" disabled={busy} onClick={() => void start()}>Generate video</button>}
+      {job?.allowedActions.includes("retry") && <button className="button primary" disabled={busy} onClick={() => void changeJob("retry")}>Retry generation</button>}
+      {job?.allowedActions.includes("cancel") && <button className="button outline" disabled={busy} onClick={() => void changeJob("cancel")}>Cancel generation</button>}
       {job?.status === "succeeded" && job.result && <Link className="button primary" href={`/studio/project/${pid}/publish?version=${job.result.videoVersionId}`}>Review video</Link>}
     </div>
   </section><aside className="stack">

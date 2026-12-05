@@ -8,7 +8,7 @@ import { deleteSchema, duplicateSchema, listProjects, projectLifecycle } from ".
 import { readDashboard } from "../../../../modules/projects/dashboard.ts";
 import { projectRepository } from "../../../../modules/projects/repository.ts";
 import { saveStoryboardSchema, snapshotSchema, storyboard, storyboardApprovalSchema } from "../../../../modules/projects/storyboard.ts";
-import { admitVideo, approveVideo, cancelVideo, finalApprovalSchema, findScopedJob, findVideo, generateSchema, jobDTO, videoDTO, type Video } from "../../../../modules/rendering/jobs.ts";
+import { admitVideo, approveVideo, cancelVideo, finalApprovalSchema, findScopedJob, findVideo, generateSchema, jobDTO, retryVideo, videoDTO, type Video } from "../../../../modules/rendering/jobs.ts";
 import { serveVideo } from "../../../../modules/rendering/media.ts";
 import { readApprovedGeminiAudio } from "../../../../narration/gemini.mjs";
 import { ApiError, apiResponse, expectedRevision, readJson, validate } from "../../../../shared/api.ts";
@@ -87,6 +87,10 @@ async function handle(request: Request, route: { params: Promise<{ domain: strin
         await readJson(request, empty);
         const job = await cancelVideo(ctx, pid, expectedRevision(request), idempotencyKey(request));
         return job.status === "running" ? response.accepted(job) : response.success(job);
+      }
+      if (post && group === "retry") {
+        await readJson(request, empty);
+        return response.accepted(await retryVideo(ctx, pid, expectedRevision(request), idempotencyKey(request)));
       }
     }
     if (section !== "projects") throw new ApiError("NOT_FOUND");

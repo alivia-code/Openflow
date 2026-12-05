@@ -8099,6 +8099,8 @@
           "cancelRequested": {"type":"boolean"},
           "stage": {"type":"string"},
           "progressPct": {"type":["number","null"],"minimum":0,"maximum":100},
+          "completedScenes": {"type":"integer","minimum":0},
+          "totalScenes": {"type":"integer","minimum":1},
           "attempt": {"type":"integer","minimum":0},
           "result": {"$ref":"#/components/schemas/JobResult"},
           "reasonCode": {"type":"string"},

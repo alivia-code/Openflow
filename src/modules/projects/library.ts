@@ -7,6 +7,7 @@ import { meta, workspaceAuthority, type WorkspaceContext } from "../identity/wor
 import { bind } from "./binding.ts";
 import { detail, type Project } from "./repository.ts";
 import { holdPendingPublications } from "./publications.ts";
+import { activeVideoStatuses } from "../rendering/jobs.ts";
 
 const querySchema = pageInputSchema.extend({
   q: z.string().trim().max(100).optional(),
@@ -67,7 +68,7 @@ export const deleteSchema = z.strictObject({ confirmation: z.literal(true) });
 
 async function hasActiveWork(ctx: WorkspaceContext, projectId: ObjectId, session: import("mongodb").ClientSession) {
   const scope = { workspaceId: ctx.workspaceId, projectId };
-  const activeJob = await ctx.db.collection("jobs").findOne({ ...scope, status: { $in: ["queued", "running", "held"] } },
+  const activeJob = await ctx.db.collection("jobs").findOne({ ...scope, status: { $in: [...activeVideoStatuses, "held"] } },
     { session, projection: { _id: 1 } });
   if (activeJob) return true;
   return Boolean(await ctx.db.collection("publishRecords").findOne({ ...scope, status: { $in: ["publishing", "uncertain"] } },

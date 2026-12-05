@@ -7,7 +7,7 @@ import { listProjects } from "../../../modules/projects/library.ts";
 import { readDashboard } from "../../../modules/projects/dashboard.ts";
 import { projectRepository, visibleProjectStages } from "../../../modules/projects/repository.ts";
 import { storyboard } from "../../../modules/projects/storyboard.ts";
-import { findStoryboardJob, findVideo, isCacheStoryboard, jobDTO, localEntitlement, reviewReady, videoDTO, type Video } from "../../../modules/rendering/jobs.ts";
+import { findStoryboardJob, findVideo, isCacheStoryboard, jobDTO, reviewReady, videoDTO, type Video } from "../../../modules/rendering/jobs.ts";
 import { ApiError } from "../../../shared/api.ts";
 import { IdeaForm, ProjectActions, SettingsForm, SignOut } from "../../../ui/studio-forms";
 import { StoryboardEditor } from "../../../ui/storyboard-editor";
@@ -200,9 +200,7 @@ export default async function StudioPage({ params, searchParams }: {
   const projectId = new ObjectId(project.id);
   const approved = reviewed?.approval?.decision === "approved" ? reviewed.version : undefined;
   const job = requested === "generate" && approved ? await findStoryboardJob(ctx.db, ctx.workspaceId, projectId, approved) : null;
-  const permitted = requested === "generate" && approved && (isCacheStoryboard(approved.content)
-    || (process.env.OPENFLOW_FREE_QA_CAP === "1400" && Boolean(process.env.GEMINI_API_KEY)
-      && !await ctx.db.collection("usageCounters").findOne({ periodKey: localEntitlement })));
+  const permitted = requested === "generate" && approved && isCacheStoryboard(approved.content);
   const versions = requested === "publish" ? await ctx.db.collection<Video>("videoVersions").find({ workspaceId: ctx.workspaceId, projectId }).sort({ createdAt: -1 }).limit(20).toArray() : [];
   const videoId = query.version ?? project.latestVideoVersionId;
   let quality = null;

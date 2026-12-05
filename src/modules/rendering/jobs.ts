@@ -9,6 +9,9 @@ import { type Project } from "../projects/repository.ts";
 import { approvedScript } from "../../narration/gemini.mjs";
 
 export const localEntitlement = "one-free-local-qa-video";
+export const activeVideoStatuses = ["queued", "claimable", "recovering", "running"] as const;
+export const isActiveVideoStatus = (status: string) => activeVideoStatuses.some(value => value === status);
+export const maxRecoveries = 2;
 export const generateSchema = z.strictObject({ storyboardVersionId: objectIdSchema, expectedContentEpoch: revisionSchema });
 export const finalApprovalSchema = z.strictObject({
   expectedContentEpoch: revisionSchema, expectedVideoHash: z.string().length(64), expectedQaRevision: revisionSchema,
@@ -16,13 +19,16 @@ export const finalApprovalSchema = z.strictObject({
   decision: z.enum(["approved", "rejected"]), reason: z.string().max(400).optional(),
 });
 type Evidence = { width: number; height: number; fps: number; durationMs: number; video: string; audio: string; captions: number };
-export type Video = { _id: ObjectId; workspaceId: ObjectId; projectId: ObjectId; kind: "video"; byteLength: number; sha256: string;
+export type Video = { _id: ObjectId; workspaceId: ObjectId; projectId: ObjectId; kind: "video"; byteLength: number; sha256: string; artifactAttempt?: number;
   sourceStoryboardVersionId: ObjectId; contentEpoch: number; approved?: boolean; governingQualityReportId: ObjectId; createdAt: Date; evidence: Evidence };
 type Report = { _id: ObjectId; workspaceId: ObjectId; projectId: ObjectId; videoVersionId: ObjectId; hash: string;
   qaRevision: number; state: "passed" | "blocked"; checks: { id: string; label: string; state: "passed" | "unknown"; required: true }[]; createdAt: Date };
 export type Job = { _id: ObjectId; projectId: ObjectId; workspaceId: ObjectId; actorId: string; storyboardVersionId: ObjectId;
-  content: StoryboardContent; contentEpoch: number; kind: "video"; narrationMode?: "cache" | "live"; status: "queued" | "running" | "succeeded" | "held" | "failed" | "cancelled";
-  stage?: string; cancelRequested: boolean; reasonCode?: string; attempt: number; revision: number; queuedAt: Date; updatedAt: Date; resultId?: ObjectId; leaseExpiresAt?: Date };
+  content: StoryboardContent; contentEpoch: number; kind: "video"; narrationMode?: "cache" | "live";
+  status: typeof activeVideoStatuses[number] | "succeeded" | "held" | "failed" | "cancelled";
+  stage?: string; completedScenes?: number; recoveries?: number; retryable?: boolean;
+  checkpoint?: { attempt: number; inputHash: string; propsHash: string; audioHashes: string[] };
+  cancelRequested: boolean; reasonCode?: string; attempt: number; revision: number; queuedAt: Date; updatedAt: Date; resultId?: ObjectId; leaseExpiresAt?: Date };
 type DeleteJob = { _id: ObjectId; projectId: ObjectId; workspaceId: ObjectId; actorId: string; kind: "delete" | "project_delete";
   status: "queued" | "running" | "succeeded" | "held" | "failed" | "cancelled"; stage?: string; cancelRequested: boolean;
   reasonCode?: string; attempt: number; revision: number; queuedAt: Date; updatedAt: Date; resultId?: ObjectId; leaseExpiresAt?: Date };
@@ -39,10 +45,15 @@ export function jobDTO(job: Job | DeleteJob, actor: JobActor) {
   return {
     id: job._id.toHexString(), kind: job.kind === "project_delete" ? "delete" : job.kind,
     projectId: job.projectId.toHexString(), status: job.status, cancelRequested: job.cancelRequested,
-    stage: job.stage, progressPct: null, attempt: job.attempt, revision: job.revision, reasonCode: job.reasonCode,
+    stage: job.stage, progressPct: job.status === "succeeded" ? 100 : null,
+    completedScenes: job.kind === "video" ? job.completedScenes : undefined,
+    totalScenes: job.kind === "video" ? job.content?.scenes?.length : undefined,
+    attempt: job.attempt, revision: job.revision, reasonCode: job.reasonCode,
     queuedAt: job.queuedAt.toISOString(), updatedAt: job.updatedAt.toISOString(),
     statusUrl: `/api/v1/workspaces/${job.workspaceId}/jobs/${job._id}`,
-    allowedActions: canCancelVideo(job, actor) && ["queued", "running"].includes(job.status) && !job.cancelRequested ? ["cancel"] : [],
+    allowedActions: job.kind === "video" && canCancelVideo(job, actor)
+      ? isActiveVideoStatus(job.status) && !job.cancelRequested ? ["cancel"]
+        : job.status === "failed" && job.retryable !== false && isCachedVideoJob(job) ? ["retry"] : [] : [],
     result: job.kind === "video" && job.status === "succeeded" && job.resultId ? { kind: "video", videoVersionId: job.resultId.toHexString() } : undefined,
   };
 }
@@ -69,8 +80,28 @@ export async function releaseUnusedNarrationReservation(db: Db, jobId: ObjectId,
   return result.deletedCount === 1;
 }
 
+export async function projectDeletionPending(db: Db, workspaceId: ObjectId, projectId: ObjectId, session: ClientSession) {
+  if (await db.collection("deletionJournal").findOne({ workspaceId, targetType: "project", targetId: projectId, state: "pending_purge" }, { session })) return true;
+  return Boolean(await db.collection("jobs").findOne({ workspaceId, projectId, kind: { $in: ["delete", "project_delete"] },
+    status: { $in: [...activeVideoStatuses, "held"] } }, { session }));
+}
+
 export function isCacheStoryboard(content: StoryboardContent) {
-  return content.scenes.length > 0 && content.scenes.every(scene => scene.narration === approvedScript);
+  return Array.isArray(content.scenes) && content.scenes.length > 0 && content.scenes.every(scene => scene?.narration === approvedScript);
+}
+
+export function isCachedVideoJob(job: Job) {
+  return job.narrationMode === "cache" && Boolean(job.content && isCacheStoryboard(job.content));
+}
+
+async function approvedContent(db: Db, scope: { workspaceId: ObjectId; projectId: ObjectId }, storyboardVersionId: ObjectId, contentEpoch: number, session: ClientSession) {
+  const version = await db.collection("storyboardVersions").findOne({ ...scope, _id: storyboardVersionId, contentEpoch }, { session });
+  const approval = await db.collection("approvals").findOne({ ...scope, targetType: "storyboard", targetId: storyboardVersionId, contentEpoch },
+    { session, sort: { createdAt: -1, _id: -1 } });
+  if (!version || approval?.decision !== "approved" || approval.targetHash !== version.contentHash) throw new ApiError("INVALID_STATE");
+  const content = storyboardContentSchema.parse(version.content);
+  if (storyboardIssues(content).some(issue => issue.severity === "critical")) throw new ApiError("INVALID_STATE");
+  return content;
 }
 
 export async function admitVideo(ctx: WorkspaceContext, projectId: ObjectId, input: z.infer<typeof generateSchema>, key: string) {
@@ -82,6 +113,7 @@ export async function admitVideo(ctx: WorkspaceContext, projectId: ObjectId, inp
     const projects = ctx.db.collection<Project>("projects");
     const project = await projects.findOne(filter, { session });
     if (!project) throw new ApiError("NOT_FOUND");
+    if (await projectDeletionPending(ctx.db, ctx.workspaceId, projectId, session)) throw new ApiError("INVALID_STATE");
     const binding = await bind(ctx.db, session, `${ctx.workspaceId}/${projectId}`, ctx.user.id, "video.generate", key, input);
     if (binding.resultId) {
       const previous = await jobs.findOne({ ...scope, _id: binding.resultId, kind: "video" }, { session });
@@ -91,26 +123,14 @@ export async function admitVideo(ctx: WorkspaceContext, projectId: ObjectId, inp
     const storyboardVersionId = new ObjectId(input.storyboardVersionId);
     if (project.activeGenerationJobId || project.status === "archived" || project.contentEpoch !== input.expectedContentEpoch
       || !project.currentStoryboardVersionId?.equals(storyboardVersionId)) throw new ApiError("INVALID_STATE");
-    const version = await ctx.db.collection("storyboardVersions").findOne({ ...scope, _id: storyboardVersionId, contentEpoch: project.contentEpoch }, { session });
-    const approval = await ctx.db.collection("approvals").findOne({ ...scope, targetType: "storyboard", targetId: storyboardVersionId, contentEpoch: project.contentEpoch },
-      { session, sort: { createdAt: -1, _id: -1 } });
-    if (!version || approval?.decision !== "approved" || approval.targetHash !== version.contentHash) throw new ApiError("INVALID_STATE");
-    const content = storyboardContentSchema.parse(version.content);
-    if (storyboardIssues(content).some(issue => issue.severity === "critical")) throw new ApiError("INVALID_STATE");
-    const narrationMode = isCacheStoryboard(content) ? "cache" : "live";
-    if (await jobs.findOne({ workspaceId: ctx.workspaceId, kind: "video", status: { $in: ["queued", "running"] } }, { session })) throw new ApiError("INVALID_STATE");
+    const content = await approvedContent(ctx.db, scope, storyboardVersionId, project.contentEpoch, session);
+    // Live synthesis requires the one-shot provider dispatch and reconciliation gates.
+    if (!isCacheStoryboard(content)) throw new ApiError("FEATURE_NOT_AVAILABLE");
+    if (await jobs.findOne({ workspaceId: ctx.workspaceId, kind: "video", status: { $in: activeVideoStatuses } }, { session })) throw new ApiError("INVALID_STATE");
     const now = new Date();
     const _id = new ObjectId();
-    if (narrationMode === "live") {
-      if (process.env.OPENFLOW_FREE_QA_CAP !== "1400" || !process.env.GEMINI_API_KEY
-        || content.scenes.reduce((sum, scene) => sum + scene.narration.length, 0) > 1400) throw new ApiError("FEATURE_NOT_AVAILABLE");
-      const usage = ctx.db.collection("usageCounters");
-      const permit = { scopeType: "provider_account", scopeId: "local-gemini", quotaDimension: "video_qa", periodKey: localEntitlement };
-      if (await usage.findOne(permit, { session })) throw new ApiError("FEATURE_NOT_AVAILABLE");
-      await usage.insertOne({ ...permit, reserved: 1, actual: 0, limit: 1, jobId: _id, updatedAt: now, revision: 1 }, { session });
-    }
     const job: Job = { ...scope, _id, storyboardVersionId, contentEpoch: project.contentEpoch, kind: "video",
-      actorId: ctx.user.id, content, narrationMode, status: "queued", cancelRequested: false, attempt: 0, queuedAt: now, updatedAt: now, revision: 1 };
+      actorId: ctx.user.id, content, narrationMode: "cache", status: "queued", cancelRequested: false, completedScenes: 0, attempt: 0, queuedAt: now, updatedAt: now, revision: 1 };
     await jobs.insertOne(job, { session });
     await projects.updateOne(filter, { $set: { status: "generating", activeGenerationJobId: _id, updatedAt: now }, $inc: { revision: 1 } }, { session });
     await binding.record(_id);
@@ -144,17 +164,64 @@ export async function cancelVideo(ctx: WorkspaceContext, id: string, revision: n
     const binding = await bind(ctx.db, session, `${ctx.workspaceId}/${job._id}`, ctx.user.id, "video.cancel", key, { revision });
     if (binding.resultId) return jobDTO(job, actor);
     if (job.revision !== revision) throw new ApiError("REVISION_CONFLICT", { currentRevision: job.revision });
-    if (job.cancelRequested || !["queued", "running"].includes(job.status)) throw new ApiError("INVALID_STATE");
+    if (job.cancelRequested || !isActiveVideoStatus(job.status)) throw new ApiError("INVALID_STATE");
     const now = new Date();
+    const terminal = job.status !== "running";
+    const permit = terminal ? await ctx.db.collection("usageCounters").findOne({
+      jobId: job._id, periodKey: localEntitlement,
+    }, { session }) : null;
+    const uncertain = terminal && (permit ? permit.actual !== 0 : job.narrationMode !== "cache");
     const updated = await jobs.findOneAndUpdate(filter, {
-      $set: { cancelRequested: true, updatedAt: now, ...(job.status === "queued" ? { status: "cancelled" as const } : {}) }, $inc: { revision: 1 },
+      $set: {
+        cancelRequested: true, updatedAt: now,
+        ...(terminal ? { status: uncertain ? "held" : "cancelled" } : {}),
+        ...(uncertain ? { reasonCode: "PROVIDER_CHARGE_UNCERTAIN", retryable: false } : {}),
+      }, $inc: { revision: 1 },
     }, { session, returnDocument: "after" });
-    if (job.status === "queued") {
+    if (terminal) {
       await releaseUnusedNarrationReservation(ctx.db, job._id, session);
       await projects.updateOne({ ...projectFilter, activeGenerationJobId: job._id },
         { $unset: { activeGenerationJobId: "" }, $set: { status: "storyboard_ready", updatedAt: now }, $inc: { revision: 1 } }, { session });
     }
     await binding.record(job._id);
+    return jobDTO(updated!, actor);
+  }, transaction));
+}
+
+export async function retryVideo(ctx: WorkspaceContext, id: string, revision: number, key: string) {
+  const _id = new ObjectId(validate(objectIdSchema, id));
+  const jobs = ctx.db.collection<Job>("jobs");
+  return ctx.db.client.withSession(session => session.withTransaction(async () => {
+    const { membership } = await workspaceAuthority(ctx.db, ctx.user.id, ctx.workspaceId, session, videoCancelRoles);
+    const jobFilter = { _id, workspaceId: ctx.workspaceId, kind: "video" as const };
+    const job = await jobs.findOne(jobFilter, { session });
+    if (!job) throw new ApiError("NOT_FOUND");
+    const projects = ctx.db.collection<Project>("projects");
+    const projectFilter = { _id: job.projectId, workspaceId: ctx.workspaceId, deletedAt: null };
+    const project = await projects.findOne(projectFilter, { session });
+    if (!project) throw new ApiError("NOT_FOUND");
+    if (await projectDeletionPending(ctx.db, ctx.workspaceId, job.projectId, session)) throw new ApiError("INVALID_STATE");
+    const actor = { user: ctx.user, membership };
+    if (!canCancelVideo(job, actor)) throw new ApiError("FORBIDDEN");
+    const binding = await bind(ctx.db, session, `${ctx.workspaceId}/${_id}`, ctx.user.id, "video.retry", key, { revision });
+    if (binding.resultId) return jobDTO(job, actor);
+    if (job.revision !== revision) throw new ApiError("REVISION_CONFLICT", { currentRevision: job.revision });
+    if (job.status !== "failed" || job.retryable === false || !isCachedVideoJob(job) || project.status === "archived"
+      || project.activeGenerationJobId || project.contentEpoch !== job.contentEpoch
+      || !project.currentStoryboardVersionId?.equals(job.storyboardVersionId)) throw new ApiError("INVALID_STATE");
+    const content = await approvedContent(ctx.db, { workspaceId: ctx.workspaceId, projectId: job.projectId }, job.storyboardVersionId, job.contentEpoch, session);
+    if (hash(JSON.stringify(content)) !== hash(JSON.stringify(job.content))
+      || await jobs.findOne({ workspaceId: ctx.workspaceId, kind: "video", status: { $in: activeVideoStatuses } }, { session })) throw new ApiError("INVALID_STATE");
+    const now = new Date();
+    if (await ctx.db.collection("usageCounters").findOne({ jobId: _id, periodKey: localEntitlement, actual: { $ne: 0 } }, { session })) {
+      throw new ApiError("INVALID_STATE");
+    }
+    const updated = await jobs.findOneAndUpdate(jobFilter, {
+      $set: { status: "claimable", actorId: ctx.user.id, cancelRequested: false, completedScenes: 0, recoveries: 0, queuedAt: now, updatedAt: now },
+      $unset: { stage: "", leaseExpiresAt: "", reasonCode: "", retryable: "" }, $inc: { revision: 1 },
+    }, { session, returnDocument: "after" });
+    await projects.updateOne(projectFilter, { $set: { status: "generating", activeGenerationJobId: _id, updatedAt: now }, $inc: { revision: 1 } }, { session });
+    await binding.record(_id);
     return jobDTO(updated!, actor);
   }, transaction));
 }

@@ -1,5 +1,5 @@
 import type { WorkspaceContext } from "../identity/workspace.ts";
-import { jobDTO, type Job, type Video } from "../rendering/jobs.ts";
+import { activeVideoStatuses, jobDTO, type Job, type Video } from "../rendering/jobs.ts";
 import { listProjects } from "./library.ts";
 import { visibleProjectStages } from "./repository.ts";
 
@@ -14,7 +14,7 @@ export async function readDashboard(ctx: WorkspaceContext) {
       { $group: { _id: "$status", total: { $sum: 1 } } },
     ]).toArray(),
     ctx.db.collection<Job>("jobs").aggregate<Job>([
-      { $match: { ...scope, kind: "video", status: { $in: ["queued", "running", "held"] } } },
+      { $match: { ...scope, kind: "video", status: { $in: [...activeVideoStatuses, "held"] } } },
       ...visibleProjectStages(ctx.workspaceId),
       { $sort: { queuedAt: -1, _id: -1 } },
       { $limit: 10 },
